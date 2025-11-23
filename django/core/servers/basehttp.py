@@ -81,6 +81,21 @@ class ThreadedWSGIServer(socketserver.ThreadingMixIn, WSGIServer):
     """A threaded version of the WSGIServer"""
     daemon_threads = True
 
+    def process_request_thread(self, request, client_address):
+        """
+        Close database connections after each thread finishes handling a request.
+
+        This prevents the "database is being accessed by other users" error that
+        occurs when destroy_test_db() is called while threads still have open
+        database connections.
+        """
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            # Import here to avoid issues when apps aren't loaded yet
+            from django.db import connections
+            connections.close_all()
+
 
 class ServerHandler(simple_server.ServerHandler):
     http_version = '1.1'
