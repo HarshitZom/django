@@ -2647,6 +2647,45 @@ class AdminViewPermissionsTest(TestCase):
             post, reverse("admin:admin_views_article_change", args=(new_article.pk,))
         )
 
+    def test_change_view_save_as_new_button_visibility(self):
+        """
+        The 'Save as new' button should not be visible for users without
+        'add' permission.
+        """
+        section_change_url = reverse(
+            "admin:admin_views_section_change", args=(self.s1.pk,)
+        )
+
+        # Create users with specific permissions
+        # User with both change and add permissions
+        user_with_both = User.objects.create_user(
+            username="both_perms", password="secret", is_staff=True
+        )
+        user_with_both.user_permissions.add(
+            get_perm(Section, get_permission_codename("change", Section._meta)),
+            get_perm(Section, get_permission_codename("add", Section._meta)),
+        )
+
+        # User with only change permission
+        user_change_only = User.objects.create_user(
+            username="change_only", password="secret", is_staff=True
+        )
+        user_change_only.user_permissions.add(
+            get_perm(Section, get_permission_codename("change", Section._meta))
+        )
+
+        # User with both permissions should see the button.
+        self.client.force_login(user_with_both)
+        response = self.client.get(section_change_url)
+        self.assertTrue(response.context["show_save_as_new"])
+        self.assertContains(response, 'name="_saveasnew"')
+
+        # Change user without add permission should not see the button.
+        self.client.force_login(user_change_only)
+        response = self.client.get(section_change_url)
+        self.assertFalse(response.context["show_save_as_new"])
+        self.assertNotContains(response, 'name="_saveasnew"')
+
     def test_change_view_with_view_only_inlines(self):
         """
         User with change permission to a section but view-only for inlines.
