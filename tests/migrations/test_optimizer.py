@@ -883,3 +883,87 @@ class OptimizerTests(SimpleTestCase):
                 migrations.CreateModel("Phou", [("name", models.CharField(max_length=255))]),
             ],
         )
+
+    def test_optimize_alter_unique_together_remove_and_add(self):
+        """
+        AlterUniqueTogether operations should optimize when there is an empty
+        operation followed by a non-empty operation on the same model.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.AlterUniqueTogether(
+                    name='mymodel',
+                    unique_together=set(),
+                ),
+                migrations.AlterUniqueTogether(
+                    name='mymodel',
+                    unique_together={("col",)},
+                ),
+            ],
+            [
+                migrations.AlterUniqueTogether(
+                    name='mymodel',
+                    unique_together={("col",)},
+                ),
+            ],
+        )
+
+    def test_optimize_alter_index_together_remove_and_add(self):
+        """
+        AlterIndexTogether operations should optimize when there is an empty
+        operation followed by a non-empty operation on the same model.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.AlterIndexTogether(
+                    name='mymodel',
+                    index_together=set(),
+                ),
+                migrations.AlterIndexTogether(
+                    name='mymodel',
+                    index_together={("col",)},
+                ),
+            ],
+            [
+                migrations.AlterIndexTogether(
+                    name='mymodel',
+                    index_together={("col",)},
+                ),
+            ],
+        )
+
+    def test_optimize_alter_foo_together_remove_and_add_combined(self):
+        """
+        Multiple AlterUniqueTogether and AlterIndexTogether operations should
+        be optimized when there are remove-then-add pairs.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.AlterUniqueTogether(
+                    name='mymodel',
+                    unique_together=set(),
+                ),
+                migrations.AlterIndexTogether(
+                    name='mymodel',
+                    index_together=set(),
+                ),
+                migrations.AlterUniqueTogether(
+                    name='mymodel',
+                    unique_together={("col",)},
+                ),
+                migrations.AlterIndexTogether(
+                    name='mymodel',
+                    index_together={("col",)},
+                ),
+            ],
+            [
+                migrations.AlterUniqueTogether(
+                    name='mymodel',
+                    unique_together={("col",)},
+                ),
+                migrations.AlterIndexTogether(
+                    name='mymodel',
+                    index_together={("col",)},
+                ),
+            ],
+        )

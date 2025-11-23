@@ -528,6 +528,17 @@ class AlterTogetherOptionOperation(ModelOptionOperation):
     def migration_name_fragment(self):
         return 'alter_%s_%s' % (self.name_lower, self.option_name)
 
+    def reduce(self, operation, app_label):
+        # Call parent's reduce to handle same-type and DeleteModel cases
+        result = super().reduce(operation, app_label)
+        if result is not False:
+            return result
+        # Allow optimization through other AlterTogetherOptionOperation
+        # subclasses on the same model, since they operate on different options.
+        if isinstance(operation, AlterTogetherOptionOperation) and self.name_lower == operation.name_lower:
+            return True
+        return False
+
 
 class AlterUniqueTogether(AlterTogetherOptionOperation):
     """
