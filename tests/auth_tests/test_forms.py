@@ -1024,6 +1024,21 @@ class ReadOnlyPasswordHashTest(SimpleTestCase):
         field = ReadOnlyPasswordHashField()
         self.assertFalse(field.has_changed('aaa', 'bbb'))
 
+    def test_readonly_field_is_disabled(self):
+        field = ReadOnlyPasswordHashField()
+        self.assertTrue(field.disabled)
+
+    def test_readonly_field_bound_data(self):
+        """
+        Test that ReadOnlyPasswordHashField returns the initial value
+        instead of the submitted value (disabled field behavior).
+        """
+        field = ReadOnlyPasswordHashField()
+        initial_value = 'pbkdf2_sha256$some_hash'
+        submitted_value = 'new_password'
+        # When disabled=True, bound_data returns initial instead of data
+        self.assertEqual(field.bound_data(submitted_value, initial_value), initial_value)
+
 
 class AdminPasswordChangeFormTest(TestDataMixin, TestCase):
 

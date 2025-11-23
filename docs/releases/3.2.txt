@@ -95,6 +95,11 @@ Minor features
   constrained environments. If this is the case, the existing hasher can be
   subclassed to override the defaults.
 
+* :class:`~django.contrib.auth.forms.ReadOnlyPasswordHashField` now sets the
+  ``disabled`` attribute to ``True`` by default. This removes the need for the
+  ``clean_password()`` method in custom
+  :class:`~django.contrib.auth.forms.UserChangeForm` subclasses.
+
 :mod:`django.contrib.contenttypes`
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
