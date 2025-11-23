@@ -1120,6 +1120,25 @@ class Queries1Tests(TestCase):
         )
         self.assertSequenceEqual(Note.objects.exclude(negate=True), [self.n3])
 
+    def test_or_with_sequential_rhs_aliases(self):
+        # QuerySet OR operation should work in both orders even when the rhs
+        # query has sequential aliases (e.g., T4, T5). This previously raised
+        # AssertionError in change_aliases() due to overlapping keys and values
+        # in change_map when combining queries.
+        # Create a complex query with multiple joins that will generate
+        # sequential aliases like T4, T5
+        qs1 = self.t1.note_set.all()
+        qs2 = Note.objects.filter(
+            Q(item__creator__extra__info='e1') | Q(item__creator__extra=self.e2)
+        ).filter(
+            Q(item__tags=self.t1) | Q(item__tags__category=self.nc1)
+        )
+        # Both orders should work without AssertionError
+        result1 = qs2 | qs1
+        result2 = qs1 | qs2
+        # Both should return the same notes (ordering may differ)
+        self.assertCountEqual(result1, result2)
+
 
 class Queries2Tests(TestCase):
     @classmethod

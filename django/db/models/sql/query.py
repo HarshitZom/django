@@ -599,6 +599,10 @@ class Query(BaseExpression):
         # Now, add the joins from rhs query into the new query (skipping base
         # table).
         rhs_tables = list(rhs.alias_map)[1:]
+        # Keep track of all rhs aliases to avoid generating conflicting new aliases.
+        # This prevents the situation where rhs has T4, T5 and we generate T5 for T4,
+        # then try to process T5 and have a conflict.
+        self._rhs_aliases_for_combining = set(rhs.alias_map.keys())
         for alias in rhs_tables:
             join = rhs.alias_map[alias]
             # If the left side of the join was already relabeled, use the
@@ -621,6 +625,8 @@ class Query(BaseExpression):
                 self.unref_alias(new_alias)
         joinpromoter.add_votes(rhs_votes)
         joinpromoter.update_join_types(self)
+        # Clear the temporary rhs aliases tracking.
+        self._rhs_aliases_for_combining = None
 
         # Combine subqueries aliases to ensure aliases relabelling properly
         # handle subqueries when combining where and select clauses.
@@ -761,7 +767,18 @@ class Query(BaseExpression):
 
         # Create a new alias for this table.
         if alias_list:
-            alias = '%s%d' % (self.alias_prefix, len(self.alias_map) + 1)
+            # Start with the next sequential number based on the current alias count.
+            # Keep incrementing until we find an alias that doesn't already exist.
+            # This prevents conflicts during query combining when the rhs query
+            # already has aliases like T4, T5 that would collide with newly
+            # generated aliases.
+            num = len(self.alias_map) + 1
+            alias = '%s%d' % (self.alias_prefix, num)
+            # Check both existing aliases in this query and any rhs aliases being combined
+            rhs_aliases = getattr(self, '_rhs_aliases_for_combining', None) or set()
+            while alias in self.alias_map or alias in rhs_aliases:
+                num += 1
+                alias = '%s%d' % (self.alias_prefix, num)
             alias_list.append(alias)
         else:
             # The first occurrence of a table uses the table name directly.
@@ -846,7 +863,15 @@ class Query(BaseExpression):
         relabelling any references to them in select columns and the where
         clause.
         """
-        assert set(change_map).isdisjoint(change_map.values())
+        # Ensure that keys and values in change_map are disjoint. If they
+        # intersect, it means an alias would need to be changed multiple times
+        # (e.g., T4 -> T5, then T5 -> T6), which would lead to ambiguous results.
+        # This condition should be prevented by the table_alias() method when
+        # generating new aliases during query combining.
+        assert set(change_map).isdisjoint(change_map.values()), (
+            f"Alias change map has overlapping keys and values: {change_map}. "
+            f"An alias cannot be both a source and a target of relabeling."
+        )
 
         # 1. Update references in "select" (normal columns plus aliases),
         # "group by" and "where".
