@@ -82,12 +82,13 @@ class InlineFormsetTests(TestCase):
 
     def test_inlineformset_factory_nulls_default_pks_alternate_key_relation(self):
         """
-        #24958 - Variant of test_inlineformset_factory_nulls_default_pks for
-        the case of a parent object with a UUID alternate key and a child
-        object that relates to that alternate key.
+        #24958 - When a parent object has a UUID alternate key and a child
+        relates to that alternate key, the UUID should be preserved (not set to
+        None) so that the child can properly reference the parent when saved.
         """
         FormSet = inlineformset_factory(
             ParentWithUUIDAlternateKey, ChildRelatedViaAK, fields="__all__"
         )
         formset = FormSet()
-        self.assertIsNone(formset.forms[0].fields["parent"].initial)
+        # The UUID alternate key should be preserved, not set to None
+        self.assertIsNotNone(formset.forms[0].fields["parent"].initial)

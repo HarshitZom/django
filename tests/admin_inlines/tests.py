@@ -42,6 +42,8 @@ from .models import (
     SomeChildModel,
     SomeParentModel,
     Teacher,
+    UUIDChild,
+    UUIDParent,
     VerboseNamePluralProfile,
     VerboseNameProfile,
 )
@@ -2065,3 +2067,51 @@ class SeleniumTests(AdminSeleniumTestCase):
                 )
                 self.assertEqual(available.text, "AVAILABLE ATTENDANT")
                 self.assertEqual(chosen.text, "CHOSEN ATTENDANT")
+
+
+@override_settings(ROOT_URLCONF="admin_inlines.urls")
+class TestUUIDFieldWithInlines(TestDataMixin, TestCase):
+    """
+    Test that UUIDField with default value works correctly with inlines
+    when the foreign key points to a non-primary key field.
+    Regression test for bug where inline formsets would set UUID to None.
+    """
+
+    def setUp(self):
+        self.client.force_login(self.superuser)
+
+    def test_uuid_field_with_inline_on_add(self):
+        """
+        Test adding a new parent with UUID field and inline child.
+        The UUID should be preserved and not set to None.
+        """
+        url = reverse("admin:admin_inlines_uuidparent_add")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+        # Submit form with parent and one child
+        post_data = {
+            "name": "Test Parent",
+            # Management form data for children inline
+            "children-TOTAL_FORMS": "1",
+            "children-INITIAL_FORMS": "0",
+            "children-MIN_NUM_FORMS": "0",
+            "children-MAX_NUM_FORMS": "1000",
+            "children-0-name": "Test Child",
+            "children-0-id": "",
+            "_save": "Save",
+        }
+        response = self.client.post(url, post_data)
+
+        # Should redirect to changelist on success
+        self.assertEqual(response.status_code, 302)
+
+        # Verify parent was created
+        parent = UUIDParent.objects.get(name="Test Parent")
+        self.assertIsNotNone(parent.id)
+        self.assertIsNotNone(parent.pkid)
+
+        # Verify child was created and linked correctly
+        child = UUIDChild.objects.get(name="Test Child")
+        self.assertEqual(child.parent, parent)
+        self.assertEqual(child.parent.id, parent.id)

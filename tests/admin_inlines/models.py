@@ -2,6 +2,7 @@
 Testing of admin inline formsets.
 """
 import random
+import uuid
 
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
@@ -377,3 +378,30 @@ class BothVerboseNameProfile(Profile):
     class Meta:
         verbose_name = "Model with both - name"
         verbose_name_plural = "Model with both - plural name"
+
+
+# Models for UUIDField with inlines bug
+class UUIDParent(models.Model):
+    """Parent model with UUIDField as to_field for inlines."""
+
+    pkid = models.BigAutoField(primary_key=True, editable=False)
+    id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    name = models.CharField(max_length=191)
+
+    def __str__(self):
+        return self.name
+
+
+class UUIDChild(models.Model):
+    """Child model with ForeignKey to UUIDParent's id field."""
+
+    name = models.CharField(max_length=191)
+    parent = models.ForeignKey(
+        UUIDParent,
+        to_field="id",
+        on_delete=models.CASCADE,
+        related_name="children",
+    )
+
+    def __str__(self):
+        return self.name

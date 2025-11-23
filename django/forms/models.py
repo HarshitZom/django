@@ -1177,8 +1177,14 @@ class BaseInlineFormSet(BaseModelFormSet):
                 to_field = self.instance._meta.get_field(kwargs["to_field"])
             else:
                 to_field = self.instance._meta.pk
+            # For primary keys with defaults, always clear them to allow regeneration
+            # on save. For non-primary keys (alternate keys) with defaults, only
+            # clear them if they haven't been set yet.
             if to_field.has_default():
-                setattr(self.instance, to_field.attname, None)
+                if to_field.primary_key:
+                    setattr(self.instance, to_field.attname, None)
+                elif getattr(self.instance, to_field.attname, None) is None:
+                    setattr(self.instance, to_field.attname, None)
 
         form.fields[name] = InlineForeignKeyField(self.instance, **kwargs)
 
