@@ -39,7 +39,7 @@ class PostgreSqlDbshellCommandTestCase(SimpleTestCase):
                 'PORT': '444',
             }), (
                 ['psql', '-U', 'someuser', '-h', 'somehost', '-p', '444', 'dbname'],
-                {},
+                None,
             )
         )
 
@@ -134,7 +134,7 @@ class PostgreSqlDbshellCommandTestCase(SimpleTestCase):
     def test_parameters(self):
         self.assertEqual(
             self.settings_to_cmd_args_env({'NAME': 'dbname'}, ['--help']),
-            (['psql', 'dbname', '--help'], {}),
+            (['psql', 'dbname', '--help'], None),
         )
 
     @skipUnless(connection.vendor == 'postgresql', 'Requires a PostgreSQL connection')
@@ -156,10 +156,26 @@ class PostgreSqlDbshellCommandTestCase(SimpleTestCase):
         # The password doesn't leak in an exception that results from a client
         # crash.
         args, env = self.settings_to_cmd_args_env({'PASSWORD': 'somepassword'}, [])
-        if env:
+        if env is not None:
             env = {**os.environ, **env}
         fake_client = Path(__file__).with_name('fake_client.py')
         args[0:1] = [sys.executable, str(fake_client)]
         with self.assertRaises(subprocess.CalledProcessError) as ctx:
             subprocess.run(args, check=True, env=env)
         self.assertNotIn('somepassword', str(ctx.exception))
+
+    def test_os_environ_is_used_when_no_settings_env(self):
+        # Ensure that os.environ is used when settings don't specify any
+        # environment variables (env=None). This is a regression test for
+        # a bug where an empty dict was returned instead of None, causing
+        # subprocess.run() to use an empty environment instead of os.environ.
+        with mock.patch('subprocess.run') as mock_run:
+            client = DatabaseClient(connection=mock.Mock(settings_dict={
+                'NAME': 'dbname',
+                'USER': 'someuser',
+                'HOST': 'somehost',
+                'PORT': '444',
+            }))
+            client.runshell([])
+            # env should be None, which means subprocess.run uses os.environ
+            self.assertIsNone(mock_run.call_args[1]['env'])
