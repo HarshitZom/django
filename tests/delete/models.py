@@ -126,3 +126,8 @@ class Base(models.Model):
 
 class RelToBase(models.Model):
     base = models.ForeignKey(Base, models.DO_NOTHING)
+
+
+class Origin(models.Model):
+    """Model with no dependencies for testing fast delete."""
+    pass

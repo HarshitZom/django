@@ -6,7 +6,7 @@ from django.test import TestCase, skipIfDBFeature, skipUnlessDBFeature
 
 from .models import (
     MR, A, Avatar, Base, Child, HiddenUser, HiddenUserProfile, M, M2MFrom,
-    M2MTo, MRNull, Parent, R, RChild, S, T, User, create_a, get_default_r,
+    M2MTo, MRNull, Origin, Parent, R, RChild, S, T, User, create_a, get_default_r,
 )
 
 
@@ -522,3 +522,16 @@ class FastDeleteTests(TestCase):
                 User.objects.filter(avatar__desc='missing').delete(),
                 (0, {'delete.User': 0})
             )
+
+    def test_fast_delete_instance_set_pk_none(self):
+        """
+        Fast deletion of an instance with no dependencies should set the PK
+        to None.
+        """
+        # This should trigger the fast-delete optimization path in deletion.py
+        # Origin has no dependencies, no signals, so it can be fast-deleted
+        o = Origin.objects.create()
+        pk_val = o.pk
+        self.assertIsNotNone(pk_val)
+        o.delete()
+        self.assertIsNone(o.pk)
