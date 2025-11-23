@@ -255,11 +255,33 @@ class FileResponseTests(SimpleTestCase):
             (".tar.gz", "application/gzip"),
             (".tar.bz2", "application/x-bzip"),
             (".tar.xz", "application/x-xz"),
+            (".tar.br", "application/x-br"),
+            (".tar.Z", "application/x-compress"),
         )
         for extension, mimetype in test_tuples:
             with self.subTest(ext=extension):
                 with tempfile.NamedTemporaryFile(suffix=extension) as tmp:
                     response = FileResponse(tmp)
+                self.assertEqual(response.headers["Content-Type"], mimetype)
+                self.assertFalse(response.has_header("Content-Encoding"))
+
+    def test_compressed_file_with_double_extension(self):
+        """
+        Test that files with double extensions (e.g., test.html.br, test.html.Z)
+        are served with the correct MIME type for the compression format, not
+        the underlying file type.
+        """
+        test_tuples = (
+            ("test.html.br", "application/x-br"),
+            ("test.html.Z", "application/x-compress"),
+            ("test.txt.br", "application/x-br"),
+            ("test.txt.Z", "application/x-compress"),
+        )
+        for filename, mimetype in test_tuples:
+            with self.subTest(filename=filename):
+                buffer = io.BytesIO(b"binary content")
+                buffer.name = filename
+                response = FileResponse(buffer)
                 self.assertEqual(response.headers["Content-Type"], mimetype)
                 self.assertFalse(response.has_header("Content-Encoding"))
 
