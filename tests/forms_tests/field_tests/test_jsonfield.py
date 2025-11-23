@@ -30,6 +30,17 @@ class JSONFieldTest(SimpleTestCase):
         self.assertEqual(field.prepare_value(None), 'null')
         self.assertEqual(field.prepare_value('foo'), '"foo"')
 
+    def test_prepare_value_unicode(self):
+        """Test that Unicode characters are not escaped in prepare_value."""
+        field = JSONField()
+        # Chinese characters should be displayed as-is, not as ASCII escape sequences
+        self.assertEqual(field.prepare_value('中国'), '"中国"')
+        self.assertEqual(field.prepare_value({'name': '中国'}), '{"name": "中国"}')
+        # Test various Unicode characters
+        self.assertEqual(field.prepare_value({'emoji': '😀'}), '{"emoji": "😀"}')
+        self.assertEqual(field.prepare_value({'arabic': 'مرحبا'}), '{"arabic": "مرحبا"}')
+        self.assertEqual(field.prepare_value({'cyrillic': 'Привет'}), '{"cyrillic": "Привет"}')
+
     def test_widget(self):
         field = JSONField()
         self.assertIsInstance(field.widget, Textarea)
