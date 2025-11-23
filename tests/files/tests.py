@@ -411,3 +411,90 @@ class SpooledTempTests(unittest.TestCase):
             temp.write(b"foo bar baz quux\n")
             django_file = File(temp, name="something.txt")
             self.assertEqual(django_file.size, 17)
+
+
+class FileLockTests(unittest.TestCase):
+    """
+    Tests for the file locking utilities in django.core.files.locks.
+    Tests both blocking and non-blocking lock behavior.
+    """
+    def setUp(self):
+        from django.core.files import locks
+        self.locks = locks
+        self.test_file = tempfile.NamedTemporaryFile(delete=False)
+        self.test_file.write(b"test content")
+        self.test_file.flush()
+
+    def tearDown(self):
+        self.test_file.close()
+        try:
+            os.unlink(self.test_file.name)
+        except OSError:
+            pass
+
+    def test_lock_exclusive_blocking(self):
+        """Test that exclusive blocking lock returns True on success."""
+        with open(self.test_file.name, 'rb') as f:
+            result = self.locks.lock(f, self.locks.LOCK_EX)
+            self.assertTrue(result, "Exclusive blocking lock should return True")
+            self.locks.unlock(f)
+
+    def test_lock_shared_blocking(self):
+        """Test that shared blocking lock returns True on success."""
+        with open(self.test_file.name, 'rb') as f:
+            result = self.locks.lock(f, self.locks.LOCK_SH)
+            self.assertTrue(result, "Shared blocking lock should return True")
+            self.locks.unlock(f)
+
+    def test_unlock_returns_true(self):
+        """Test that unlock returns True on success."""
+        with open(self.test_file.name, 'rb') as f:
+            self.locks.lock(f, self.locks.LOCK_EX)
+            result = self.locks.unlock(f)
+            self.assertTrue(result, "Unlock should return True on success")
+
+    @unittest.skipIf(os.name == 'nt', "Non-blocking lock behavior differs on Windows")
+    def test_lock_non_blocking_success(self):
+        """Test that non-blocking lock returns True when lock is available."""
+        with open(self.test_file.name, 'rb') as f:
+            result = self.locks.lock(f, self.locks.LOCK_EX | self.locks.LOCK_NB)
+            self.assertTrue(result, "Non-blocking lock should return True when available")
+            self.locks.unlock(f)
+
+    @unittest.skipIf(os.name == 'nt', "Non-blocking lock behavior differs on Windows")
+    def test_lock_non_blocking_failure(self):
+        """Test that non-blocking lock returns False when lock is unavailable."""
+        with open(self.test_file.name, 'rb') as f1:
+            # First, acquire an exclusive lock
+            result1 = self.locks.lock(f1, self.locks.LOCK_EX)
+            self.assertTrue(result1, "First lock should succeed")
+
+            # Try to acquire a non-blocking lock on the same file from another handle
+            with open(self.test_file.name, 'rb') as f2:
+                result2 = self.locks.lock(f2, self.locks.LOCK_EX | self.locks.LOCK_NB)
+                self.assertFalse(result2, "Non-blocking lock should return False when unavailable")
+
+            self.locks.unlock(f1)
+
+    def test_lock_with_file_descriptor(self):
+        """Test that lock works with file descriptors as well as file objects."""
+        fd = os.open(self.test_file.name, os.O_RDONLY)
+        try:
+            result = self.locks.lock(fd, self.locks.LOCK_EX)
+            self.assertTrue(result, "Lock should work with file descriptors")
+            self.locks.unlock(fd)
+        finally:
+            os.close(fd)
+
+    def test_multiple_shared_locks(self):
+        """Test that multiple shared locks can be acquired on the same file."""
+        with open(self.test_file.name, 'rb') as f1:
+            result1 = self.locks.lock(f1, self.locks.LOCK_SH)
+            self.assertTrue(result1, "First shared lock should succeed")
+
+            with open(self.test_file.name, 'rb') as f2:
+                result2 = self.locks.lock(f2, self.locks.LOCK_SH)
+                self.assertTrue(result2, "Second shared lock should succeed")
+                self.locks.unlock(f2)
+
+            self.locks.unlock(f1)
