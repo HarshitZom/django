@@ -1152,3 +1152,83 @@ class OptimizerTests(SimpleTestCase):
                 ),
             ]
         )
+
+    def test_alter_field_alter_field(self):
+        """
+        Multiple AlterField operations on the same field should be reduced to
+        the last AlterField operation.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=256, null=True),
+                ),
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=128, null=True),
+                ),
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=128, null=True, help_text="help"),
+                ),
+            ],
+            [
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=128, null=True, help_text="help"),
+                ),
+            ],
+        )
+
+    def test_alter_field_alter_field_with_preserve_default(self):
+        """
+        Multiple AlterField operations with preserve_default should reduce to
+        the last operation.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=256, null=True),
+                ),
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=128, null=True, default=None),
+                    preserve_default=False,
+                ),
+            ],
+            [
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=128, null=True, default=None),
+                    preserve_default=False,
+                ),
+            ],
+        )
+
+    def test_alter_field_alter_field_different_fields(self):
+        """
+        AlterField operations on different fields should not be reduced.
+        """
+        self.assertDoesNotOptimize(
+            [
+                migrations.AlterField(
+                    model_name="book",
+                    name="title",
+                    field=models.CharField(max_length=256),
+                ),
+                migrations.AlterField(
+                    model_name="book",
+                    name="author",
+                    field=models.CharField(max_length=128),
+                ),
+            ],
+        )
