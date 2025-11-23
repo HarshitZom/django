@@ -17,6 +17,23 @@ class CustomTemplateView(generic.TemplateView):
         return context
 
 
+class AuthorViewWithSlugLookup(generic.TemplateView):
+    """
+    A TemplateView that performs a database lookup using kwargs.
+    This tests the fix for SimpleLazyObject-wrapped URL kwargs
+    causing crashes with database queries.
+    """
+    template_name = 'generic_views/about.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        author_slug = kwargs.get('author_slug', '')
+        # This should work without requiring str() conversion
+        author = Author.objects.get(slug=author_slug)
+        context.update({'author': author})
+        return context
+
+
 class ObjectDetail(generic.DetailView):
     template_name = 'generic_views/detail.html'
 

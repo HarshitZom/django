@@ -28,6 +28,10 @@ urlpatterns = [
         'template/extra_context/',
         TemplateView.as_view(template_name='generic_views/about.html', extra_context={'title': 'Title'}),
     ),
+    path(
+        'template/author/<slug:author_slug>/',
+        views.AuthorViewWithSlugLookup.as_view(),
+    ),
 
     # DetailView
     path('detail/obj/', views.ObjectDetail.as_view()),

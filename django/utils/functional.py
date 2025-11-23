@@ -344,6 +344,17 @@ class LazyObject:
     __len__ = new_method_proxy(len)
     __contains__ = new_method_proxy(operator.contains)
 
+    def __conform__(self, protocol):
+        """
+        Support the sqlite3 adapter protocol. The wrapped object is returned
+        to allow sqlite3 to adapt the actual value rather than the proxy.
+        """
+        if self._wrapped is empty:
+            self._setup()
+        if hasattr(self._wrapped, '__conform__'):
+            return self._wrapped.__conform__(protocol)
+        return self._wrapped
+
 
 def unpickle_lazyobject(wrapped):
     """

@@ -3,7 +3,7 @@ import time
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpResponse
 from django.test import (
-    RequestFactory, SimpleTestCase, ignore_warnings, override_settings,
+    RequestFactory, SimpleTestCase, TestCase, ignore_warnings, override_settings,
 )
 from django.test.utils import require_jinja2
 from django.urls import resolve
@@ -603,3 +603,28 @@ class DeprecationTests(SimpleTestCase):
             str(response.context['foo2'])
         self.assertEqual(response.context['key'], 'value')
         self.assertIsInstance(response.context['view'], View)
+
+
+@override_settings(ROOT_URLCONF='generic_views.urls')
+class SimpleLazyObjectDatabaseTests(TestCase):
+    """
+    Tests for SimpleLazyObject-wrapped URL kwargs used in database queries.
+    These tests require database access so they inherit from TestCase.
+    """
+    @ignore_warnings(category=RemovedInDjango40Warning)
+    def test_template_params_in_db_query(self):
+        """
+        Test that SimpleLazyObject-wrapped URL kwargs can be used in
+        database queries without causing "unsupported type" errors.
+        This tests the fix for the issue where SimpleLazyObject kwargs
+        caused crashes with SQLite adapter protocol.
+        """
+        from .models import Author
+        # Create an author with a slug
+        author = Author.objects.create(name='Test Author', slug='test-author')
+
+        # This should not raise an error even though kwargs are wrapped in SimpleLazyObject
+        response = self.client.get('/template/author/test-author/')
+        self.assertEqual(response.status_code, 200)
+        # The view should successfully query the database with the slug
+        self.assertEqual(response.context['author'], author)
