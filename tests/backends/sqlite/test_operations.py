@@ -36,6 +36,7 @@ class SQLiteOperationsTests(TestCase):
                 'DELETE FROM "backends_verylongmodelnamezzzzzzzzzzzzzzzzzzzzzz'
                 'zzzzzzzzzzzzzzzzzzzz_m2m_also_quite_long_zzzzzzzzzzzzzzzzzzzz'
                 'zzzzzzzzzzzzzzzzzzzzzzz";',
+                'DELETE FROM "order";',
             ],
         )
 
@@ -70,6 +71,7 @@ class SQLiteOperationsTests(TestCase):
                 'DELETE FROM "backends_verylongmodelnamezzzzzzzzzzzzzzzzzzzzzz'
                 'zzzzzzzzzzzzzzzzzzzz_m2m_also_quite_long_zzzzzzzzzzzzzzzzzzzz'
                 'zzzzzzzzzzzzzzzzzzzzzzz";',
+                'DELETE FROM "order";',
             ],
         )
         self.assertIs(statements[-1].startswith(

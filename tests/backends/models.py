@@ -140,3 +140,12 @@ class Author(models.Model):
 
 class Book(models.Model):
     author = models.ForeignKey(Author, models.CASCADE, to_field='name')
+
+
+class Order(models.Model):
+    """Model with a name that is a SQL reserved word."""
+    name = models.CharField(max_length=100)
+    customer = models.ForeignKey(Person, models.CASCADE, null=True)
+
+    class Meta:
+        db_table = 'order'

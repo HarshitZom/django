@@ -19,7 +19,7 @@ from django.test import (
 )
 
 from .models import (
-    Article, Object, ObjectReference, Person, Post, RawData, Reporter,
+    Article, Object, ObjectReference, Order, Person, Post, RawData, Reporter,
     ReporterProxy, SchoolClass, Square,
     VeryLongModelNameZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ,
 )
@@ -623,6 +623,27 @@ class FkConstraintsTests(TransactionTestCase):
                 a.save()
                 with self.assertRaises(IntegrityError):
                     connection.check_constraints()
+            transaction.set_rollback(True)
+
+    @skipUnlessDBFeature('supports_pragma_foreign_key_check')
+    def test_check_constraints_sql_keywords(self):
+        """
+        Constraint checks on table names that are SQL keywords should work
+        correctly with proper quoting (refs #31788).
+        """
+        with transaction.atomic():
+            # Create a Person to reference
+            p = Person.objects.create(first_name='Jane', last_name='Doe')
+            # Create an Order.
+            Order.objects.create(name="Test order", customer=p)
+            # Retrieve it from the DB
+            order = Order.objects.get(name="Test order")
+            order.customer_id = 9999  # Invalid FK
+            with connection.constraint_checks_disabled():
+                order.save()
+                # This should work without a syntax error
+                with self.assertRaises(IntegrityError):
+                    connection.check_constraints(table_names=['order'])
             transaction.set_rollback(True)
 
 
