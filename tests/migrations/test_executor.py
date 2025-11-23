@@ -653,6 +653,65 @@ class ExecutorTests(MigrationTestBase):
             recorder.applied_migrations(),
         )
 
+    @override_settings(MIGRATION_MODULES={"migrations": "migrations.test_migrations_squashed"})
+    def test_unapply_squashed_migration_with_replaced_migration_files(self):
+        """
+        Unapplying a squashed migration with the replaced migration files still
+        around should mark the squashed migration as unapplied, too, not only
+        the replaced migrations.
+        """
+        recorder = MigrationRecorder(connection)
+        executor = MigrationExecutor(connection)
+
+        # Apply the squashed migration (fake since we're just testing the recorder)
+        executor.migrate([("migrations", "0001_squashed_0002")], fake=True)
+
+        # Verify all migrations are marked as applied
+        applied = recorder.applied_migrations()
+        self.assertIn(("migrations", "0001_squashed_0002"), applied)
+        self.assertIn(("migrations", "0001_initial"), applied)
+        self.assertIn(("migrations", "0002_second"), applied)
+
+        # Rebuild the graph to reflect the new DB state
+        executor.loader.build_graph()
+
+        # Unapply the squashed migration
+        executor.migrate([("migrations", None)], fake=True)
+
+        # All migrations should be marked as unapplied, including the squashed one
+        applied_after = recorder.applied_migrations()
+        self.assertNotIn(("migrations", "0001_squashed_0002"), applied_after)
+        self.assertNotIn(("migrations", "0001_initial"), applied_after)
+        self.assertNotIn(("migrations", "0002_second"), applied_after)
+
+    @override_settings(MIGRATION_MODULES={"migrations": "migrations.test_migrations_squashed"})
+    def test_unapply_with_run_before(self):
+        """
+        Unapplying a migration that's already applied works correctly with
+        the squashed migration recorder behavior.
+        """
+        recorder = MigrationRecorder(connection)
+        executor = MigrationExecutor(connection)
+
+        # Apply the squashed migration then unapply
+        executor.migrate([("migrations", "0001_squashed_0002")], fake=True)
+
+        applied = recorder.applied_migrations()
+        # Verify squashed migration is applied along with replaced migrations
+        self.assertIn(("migrations", "0001_squashed_0002"), applied)
+
+        # Rebuild and check
+        executor.loader.build_graph()
+
+        # Now apply and then unapply to verify the fix
+        executor.migrate([("migrations", None)], fake=True)
+
+        applied_after = recorder.applied_migrations()
+        # Verify all are properly marked as unapplied
+        self.assertNotIn(("migrations", "0001_squashed_0002"), applied_after)
+        self.assertNotIn(("migrations", "0001_initial"), applied_after)
+        self.assertNotIn(("migrations", "0002_second"), applied_after)
+
     # When the feature is False, the operation and the record won't be
     # performed in a transaction and the test will systematically pass.
     @skipUnlessDBFeature('can_rollback_ddl')
