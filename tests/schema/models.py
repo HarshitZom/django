@@ -227,6 +227,19 @@ class UniqueTest(models.Model):
         unique_together = ["year", "slug"]
 
 
+class UniqueFieldWithUniqueTogether(models.Model):
+    """
+    Model to test dropping unique_together constraint on a field that has unique=True.
+    This reproduces the issue where a single field has both its own unique constraint
+    AND a unique_together constraint.
+    """
+    id = models.IntegerField(primary_key=True, unique=True)
+
+    class Meta:
+        apps = new_apps
+        unique_together = [["id"]]
+
+
 class Node(models.Model):
     node_id = models.AutoField(primary_key=True)
     parent = models.ForeignKey("self", models.CASCADE, null=True, blank=True)

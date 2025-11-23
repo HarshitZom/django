@@ -83,6 +83,7 @@ from .models import (
     TagM2MTest,
     TagUniqueRename,
     Thing,
+    UniqueFieldWithUniqueTogether,
     UniqueTest,
     new_apps,
 )
@@ -2635,6 +2636,46 @@ class SchemaTests(TransactionTestCase):
         with connection.schema_editor() as editor:
             AuthorWithUniqueNameAndBirthday._meta.constraints = []
             editor.remove_constraint(AuthorWithUniqueNameAndBirthday, constraint)
+
+    def test_remove_unique_together_from_field_with_unique_constraint(self):
+        """
+        Test removing a unique_together constraint on a single field that also
+        has its own unique=True constraint. This should not raise an error about
+        finding multiple constraints.
+        """
+        with connection.schema_editor() as editor:
+            editor.create_model(UniqueFieldWithUniqueTogether)
+        self.local_models = [UniqueFieldWithUniqueTogether]
+        # Get initial constraints
+        constraints = self.get_constraints(
+            UniqueFieldWithUniqueTogether._meta.db_table
+        )
+        # The table should have at least a primary key constraint
+        # Filter for unique constraints on the id column
+        id_unique_constraints = [
+            name
+            for name, details in constraints.items()
+            if details["columns"] == ["id"] and details["unique"]
+        ]
+        # Should have at least one (the primary key or unique constraint)
+        self.assertGreaterEqual(len(id_unique_constraints), 1)
+        # Remove unique_together - this should work without raising ValueError
+        unique_together = UniqueFieldWithUniqueTogether._meta.unique_together
+        with connection.schema_editor() as editor:
+            editor.alter_unique_together(
+                UniqueFieldWithUniqueTogether, unique_together, []
+            )
+        # Verify that unique_together is removed but field's unique constraint remains
+        constraints = self.get_constraints(
+            UniqueFieldWithUniqueTogether._meta.db_table
+        )
+        # The primary key constraint should still exist
+        pk_constraints = [
+            name
+            for name, details in constraints.items()
+            if details["columns"] == ["id"] and details["primary_key"]
+        ]
+        self.assertEqual(len(pk_constraints), 1)
 
     def test_unique_constraint(self):
         with connection.schema_editor() as editor:

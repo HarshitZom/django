@@ -569,14 +569,36 @@ class BaseDatabaseSchemaEditor:
             **constraint_kwargs,
         )
         if len(constraint_names) != 1:
-            raise ValueError(
-                "Found wrong number (%s) of constraints for %s(%s)"
-                % (
-                    len(constraint_names),
-                    model._meta.db_table,
-                    ", ".join(columns),
+            # If removing a unique_together or index_together constraint on a
+            # single field that also has its own unique constraint (from
+            # unique=True or primary_key=True), there may be multiple matching
+            # constraints. Exclude primary key constraints and try to identify
+            # the correct constraint to drop.
+            if len(fields) == 1:
+                field = model._meta.get_field(fields[0])
+                # If the field has its own unique constraint, exclude primary key
+                # constraints from the search, as we want to drop the composed
+                # index, not the field's own constraint.
+                if field.unique or field.primary_key:
+                    # Get primary key constraint names to exclude them
+                    primary_key_names = self._constraint_names(
+                        model, columns, primary_key=True
+                    )
+                    # Filter out primary key constraints
+                    constraint_names = [
+                        name
+                        for name in constraint_names
+                        if name not in primary_key_names
+                    ]
+            if len(constraint_names) != 1:
+                raise ValueError(
+                    "Found wrong number (%s) of constraints for %s(%s)"
+                    % (
+                        len(constraint_names),
+                        model._meta.db_table,
+                        ", ".join(columns),
+                    )
                 )
-            )
         self.execute(self._delete_constraint_sql(sql, model, constraint_names[0]))
 
     def alter_db_table(self, model, old_db_table, new_db_table):
