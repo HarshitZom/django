@@ -35,6 +35,7 @@ from .models.custom_user import (
 )
 from .models.with_custom_email_field import CustomEmailField
 from .models.with_integer_username import IntegerUsernameUser
+from .models.with_many_to_many import CustomUserWithM2M, Organization
 from .settings import AUTH_TEMPLATES
 
 
@@ -333,6 +334,87 @@ class UserCreationFormTest(TestDataMixin, TestCase):
                 self.assertEqual(
                     form.fields[field_name].widget.attrs["autocomplete"], autocomplete
                 )
+
+    def test_saves_many_to_many_field_with_commit_true(self):
+        """
+        UserCreationForm should save ManyToMany fields when commit=True.
+        """
+
+        class CustomUserCreationForm(UserCreationForm):
+            class Meta(UserCreationForm.Meta):
+                model = CustomUserWithM2M
+                fields = ("username", "orgs")
+
+        org1 = Organization.objects.create(name="Organization 1")
+        org2 = Organization.objects.create(name="Organization 2")
+        data = {
+            "username": "testuser",
+            "password1": "testpassword123",
+            "password2": "testpassword123",
+            "orgs": [org1.pk, org2.pk],
+        }
+        form = CustomUserCreationForm(data)
+        self.assertTrue(form.is_valid())
+        user = form.save()
+        self.assertEqual(user.orgs.count(), 2)
+        self.assertIn(org1, user.orgs.all())
+        self.assertIn(org2, user.orgs.all())
+
+    def test_saves_many_to_many_field_with_commit_false(self):
+        """
+        UserCreationForm should provide save_m2m() when commit=False,
+        allowing deferred saving of ManyToMany fields.
+        """
+
+        class CustomUserCreationForm(UserCreationForm):
+            class Meta(UserCreationForm.Meta):
+                model = CustomUserWithM2M
+                fields = ("username", "orgs")
+
+        org1 = Organization.objects.create(name="Organization 1")
+        org2 = Organization.objects.create(name="Organization 2")
+        data = {
+            "username": "testuser",
+            "password1": "testpassword123",
+            "password2": "testpassword123",
+            "orgs": [org1.pk, org2.pk],
+        }
+        form = CustomUserCreationForm(data)
+        self.assertTrue(form.is_valid())
+        user = form.save(commit=False)
+        # save_m2m should be available for deferred saving
+        self.assertTrue(hasattr(form, "save_m2m"))
+        # Now save the instance and M2M data
+        user.save()
+        form.save_m2m()
+        self.assertEqual(user.orgs.count(), 2)
+        self.assertIn(org1, user.orgs.all())
+        self.assertIn(org2, user.orgs.all())
+
+    def test_empty_many_to_many_field(self):
+        """
+        UserCreationForm should handle empty ManyToMany fields correctly.
+        """
+
+        class CustomUserCreationForm(UserCreationForm):
+            class Meta(UserCreationForm.Meta):
+                model = CustomUserWithM2M
+                fields = ("username", "orgs")
+
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.fields["orgs"].required = False
+
+        data = {
+            "username": "testuser",
+            "password1": "testpassword123",
+            "password2": "testpassword123",
+            "orgs": [],
+        }
+        form = CustomUserCreationForm(data)
+        self.assertTrue(form.is_valid())
+        user = form.save()
+        self.assertEqual(user.orgs.count(), 0)
 
 
 # To verify that the login form rejects inactive users, use an authentication
