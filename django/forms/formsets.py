@@ -58,6 +58,17 @@ class BaseFormSet(RenderableFormMixin):
             'ManagementForm data is missing or has been tampered with. Missing fields: '
             '%(field_names)s. You may need to file a bug report if the issue persists.'
         ),
+        'too_many_forms': _(
+            'Please submit at most %(num)d form.',
+            'Please submit at most %(num)d forms.',
+        ),
+        'too_few_forms': _(
+            'Please submit at least %(num)d form.',
+            'Please submit at least %(num)d forms.',
+        ),
+        'cannot_create': _(
+            'Creating new objects is not allowed.'
+        ),
     }
     template_name = 'django/forms/formsets/default.html'
     template_name_p = 'django/forms/formsets/p.html'
@@ -478,7 +489,7 @@ class BaseFormSet(RenderableFormMixin):
 def formset_factory(form, formset=BaseFormSet, extra=1, can_order=False,
                     can_delete=False, max_num=None, validate_max=False,
                     min_num=None, validate_min=False, absolute_max=None,
-                    can_delete_extra=True, renderer=None):
+                    can_delete_extra=True, renderer=None, can_create=True):
     """Return a FormSet for the given form class."""
     if min_num is None:
         min_num = DEFAULT_MIN_NUM
@@ -499,6 +510,7 @@ def formset_factory(form, formset=BaseFormSet, extra=1, can_order=False,
         'can_order': can_order,
         'can_delete': can_delete,
         'can_delete_extra': can_delete_extra,
+        'can_create': can_create,
         'min_num': min_num,
         'max_num': max_num,
         'absolute_max': absolute_max,

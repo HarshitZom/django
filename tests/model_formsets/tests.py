@@ -2021,3 +2021,176 @@ class TestModelFormsetOverridesTroughFormMeta(TestCase):
         BookFormSet = modelformset_factory(Author, fields='__all__', renderer=renderer)
         formset = BookFormSet()
         self.assertEqual(formset.renderer, renderer)
+
+
+class CanCreateTests(TestCase):
+    """Tests for the can_create parameter in model formsets."""
+
+    def test_modelformset_can_create_true_allows_new_objects(self):
+        """Test that can_create=True (default) allows creating new objects."""
+        AuthorFormSet = modelformset_factory(Author, fields='__all__', extra=2, can_create=True)
+        data = {
+            'form-TOTAL_FORMS': '2',
+            'form-INITIAL_FORMS': '0',
+            'form-MAX_NUM_FORMS': '',
+            'form-0-name': 'New Author 1',
+            'form-1-name': 'New Author 2',
+        }
+        formset = AuthorFormSet(data=data)
+        self.assertTrue(formset.is_valid())
+        saved = formset.save()
+        self.assertEqual(len(saved), 2)
+        self.assertEqual(Author.objects.count(), 2)
+
+    def test_modelformset_can_create_false_prevents_new_objects(self):
+        """Test that can_create=False prevents creating new objects."""
+        AuthorFormSet = modelformset_factory(Author, fields='__all__', extra=2, can_create=False)
+        data = {
+            'form-TOTAL_FORMS': '2',
+            'form-INITIAL_FORMS': '0',
+            'form-MAX_NUM_FORMS': '',
+            'form-0-name': 'New Author 1',
+            'form-1-name': 'New Author 2',
+        }
+        formset = AuthorFormSet(data=data)
+        self.assertFalse(formset.is_valid())
+        self.assertEqual(formset.non_form_errors(), ['Creating new objects is not allowed.'])
+
+    def test_modelformset_can_create_false_allows_editing_existing(self):
+        """Test that can_create=False still allows editing existing objects."""
+        author1 = Author.objects.create(name='Author 1')
+        author2 = Author.objects.create(name='Author 2')
+
+        AuthorFormSet = modelformset_factory(Author, fields='__all__', extra=2, can_create=False)
+        data = {
+            'form-TOTAL_FORMS': '2',
+            'form-INITIAL_FORMS': '2',
+            'form-MAX_NUM_FORMS': '',
+            'form-0-id': str(author1.pk),
+            'form-0-name': 'Updated Author 1',
+            'form-1-id': str(author2.pk),
+            'form-1-name': 'Updated Author 2',
+        }
+        formset = AuthorFormSet(data=data, queryset=Author.objects.all())
+        self.assertTrue(formset.is_valid())
+        saved = formset.save()
+        self.assertEqual(len(saved), 2)
+        author1.refresh_from_db()
+        author2.refresh_from_db()
+        self.assertEqual(author1.name, 'Updated Author 1')
+        self.assertEqual(author2.name, 'Updated Author 2')
+
+    def test_modelformset_can_create_false_with_unchanged_extra_forms(self):
+        """Test that can_create=False doesn't raise error for unchanged extra forms."""
+        author = Author.objects.create(name='Existing Author')
+
+        AuthorFormSet = modelformset_factory(Author, fields='__all__', extra=2, can_create=False)
+        data = {
+            'form-TOTAL_FORMS': '3',
+            'form-INITIAL_FORMS': '1',
+            'form-MAX_NUM_FORMS': '',
+            'form-0-id': str(author.pk),
+            'form-0-name': 'Existing Author',
+            'form-1-name': '',  # Empty extra form
+            'form-2-name': '',  # Empty extra form
+        }
+        formset = AuthorFormSet(data=data, queryset=Author.objects.all())
+        self.assertTrue(formset.is_valid())
+        saved = formset.save()
+        self.assertEqual(len(saved), 0)  # No new objects created, existing unchanged
+
+    def test_modelformset_can_create_false_allows_deletion(self):
+        """Test that can_create=False still allows deleting objects."""
+        author1 = Author.objects.create(name='Author 1')
+        author2 = Author.objects.create(name='Author 2')
+
+        AuthorFormSet = modelformset_factory(Author, fields='__all__', extra=1, can_delete=True, can_create=False)
+        data = {
+            'form-TOTAL_FORMS': '2',
+            'form-INITIAL_FORMS': '2',
+            'form-MAX_NUM_FORMS': '',
+            'form-0-id': str(author1.pk),
+            'form-0-name': 'Author 1',
+            'form-0-DELETE': 'on',
+            'form-1-id': str(author2.pk),
+            'form-1-name': 'Author 2',
+        }
+        formset = AuthorFormSet(data=data, queryset=Author.objects.all())
+        self.assertTrue(formset.is_valid())
+        formset.save()
+        self.assertEqual(Author.objects.count(), 1)
+        self.assertTrue(Author.objects.filter(name='Author 2').exists())
+
+    def test_modelformset_can_create_false_with_marked_for_deletion_new_form(self):
+        """Test that can_create=False allows new forms marked for deletion."""
+        author = Author.objects.create(name='Existing Author')
+
+        AuthorFormSet = modelformset_factory(Author, fields='__all__', extra=2, can_delete=True, can_create=False)
+        data = {
+            'form-TOTAL_FORMS': '3',
+            'form-INITIAL_FORMS': '1',
+            'form-MAX_NUM_FORMS': '',
+            'form-0-id': str(author.pk),
+            'form-0-name': 'Existing Author',
+            'form-1-name': 'New Author',
+            'form-1-DELETE': 'on',  # Marked for deletion
+            'form-2-name': '',  # Empty
+        }
+        formset = AuthorFormSet(data=data, queryset=Author.objects.all())
+        self.assertTrue(formset.is_valid())
+        saved = formset.save()
+        self.assertEqual(Author.objects.count(), 1)  # Only existing author remains
+
+    def test_inlineformset_can_create_false_prevents_new_objects(self):
+        """Test that can_create=False works with inline formsets."""
+        author = Author.objects.create(name='Test Author')
+        book1 = Book.objects.create(author=author, title='Book 1')
+
+        BookFormSet = inlineformset_factory(Author, Book, fields='__all__', extra=2, can_create=False)
+        data = {
+            'book_set-TOTAL_FORMS': '3',
+            'book_set-INITIAL_FORMS': '1',
+            'book_set-MAX_NUM_FORMS': '',
+            'book_set-0-id': str(book1.pk),
+            'book_set-0-author': str(author.pk),
+            'book_set-0-title': 'Book 1 Updated',
+            'book_set-1-author': str(author.pk),
+            'book_set-1-title': 'New Book 2',
+            'book_set-2-author': str(author.pk),
+            'book_set-2-title': 'New Book 3',
+        }
+        formset = BookFormSet(data=data, instance=author)
+        self.assertFalse(formset.is_valid())
+        self.assertEqual(formset.non_form_errors(), ['Creating new objects is not allowed.'])
+
+    def test_inlineformset_can_create_false_allows_editing(self):
+        """Test that can_create=False allows editing in inline formsets."""
+        author = Author.objects.create(name='Test Author')
+        book1 = Book.objects.create(author=author, title='Book 1')
+        book2 = Book.objects.create(author=author, title='Book 2')
+
+        BookFormSet = inlineformset_factory(Author, Book, fields='__all__', extra=1, can_create=False)
+        data = {
+            'book_set-TOTAL_FORMS': '2',
+            'book_set-INITIAL_FORMS': '2',
+            'book_set-MAX_NUM_FORMS': '',
+            'book_set-0-id': str(book1.pk),
+            'book_set-0-author': str(author.pk),
+            'book_set-0-title': 'Updated Book 1',
+            'book_set-1-id': str(book2.pk),
+            'book_set-1-author': str(author.pk),
+            'book_set-1-title': 'Updated Book 2',
+        }
+        formset = BookFormSet(data=data, instance=author)
+        self.assertTrue(formset.is_valid())
+        formset.save()
+        book1.refresh_from_db()
+        book2.refresh_from_db()
+        self.assertEqual(book1.title, 'Updated Book 1')
+        self.assertEqual(book2.title, 'Updated Book 2')
+
+    def test_modelformset_default_can_create_is_true(self):
+        """Test that the default value for can_create is True."""
+        AuthorFormSet = modelformset_factory(Author, fields='__all__', extra=1)
+        formset = AuthorFormSet()
+        self.assertTrue(formset.can_create)
