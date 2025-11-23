@@ -2,6 +2,8 @@ from datetime import date, timedelta
 
 from django.template.defaultfilters import add
 from django.test import SimpleTestCase
+from django.utils.functional import lazystr
+from django.utils.translation import gettext_lazy
 
 from ..utils import setup
 
@@ -51,3 +53,15 @@ class FunctionTests(SimpleTestCase):
 
     def test_add(self):
         self.assertEqual(add('1', '2'), 3)
+
+    def test_add_lazy_strings(self):
+        # Test concatenating string with lazy string
+        self.assertEqual(add('hello ', lazystr('world')), 'hello world')
+        self.assertEqual(add(lazystr('hello '), 'world'), 'hello world')
+        self.assertEqual(add(lazystr('hello '), lazystr('world')), 'hello world')
+
+    def test_add_lazy_translation(self):
+        # Test with gettext_lazy which is the common use case
+        lazy_text = gettext_lazy('lazy string')
+        self.assertEqual(add('prefix: ', lazy_text), 'prefix: lazy string')
+        self.assertEqual(add(lazy_text, ' suffix'), 'lazy string suffix')

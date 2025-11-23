@@ -11,6 +11,7 @@ from urllib.parse import quote
 from django.utils import formats
 from django.utils.dateformat import format, time_format
 from django.utils.encoding import iri_to_uri
+from django.utils.functional import Promise
 from django.utils.html import (
     avoid_wrapping, conditional_escape, escape, escapejs,
     json_script as _json_script, linebreaks, strip_tags, urlize as _urlize,
@@ -680,6 +681,13 @@ def add(value, arg):
         try:
             return value + arg
         except Exception:
+            # If one of the values is a lazy object (Promise), force evaluation
+            # by converting to string and then concatenate.
+            if isinstance(value, Promise) or isinstance(arg, Promise):
+                try:
+                    return str(value) + str(arg)
+                except Exception:
+                    pass
             return ''
 
 
