@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.apps import apps
 from django.core import checks
 from django.core.exceptions import FieldError
-from django.db import models
+from django.db import connection, models, transaction
 from django.test import TestCase, skipIfDBFeature
 from django.test.utils import isolate_apps
 
@@ -147,3 +147,32 @@ class ForeignKeyTests(TestCase):
         )
         with self.assertRaisesMessage(FieldError, msg):
             Related._meta.get_field('child').related_fields
+
+    @skipIfDBFeature('interprets_empty_strings_as_nulls')
+    def test_fk_assignment_with_unsaved_instance_and_non_auto_pk(self):
+        """
+        Test that assigning an unsaved related instance with a non-auto CharField
+        primary key that is set after assignment works correctly.
+        Regression test for issue where parent's FK field wasn't updated when
+        child's PK was set after assignment.
+        """
+        # Test case from the bug report: set PK after assignment
+        char_model = PrimaryKeyCharModel()
+        fk_model = FkToChar()
+        fk_model.out = char_model
+        char_model.string = "test_value"
+        char_model.save()
+        fk_model.save()
+        # The out_id should be "test_value", not ""
+        self.assertEqual(fk_model.out_id, "test_value")
+        self.assertTrue(FkToChar.objects.filter(out_id="test_value").exists())
+        self.assertTrue(FkToChar.objects.filter(out=char_model).exists())
+
+        # Test case that should work: PK set before assignment
+        char_model2 = PrimaryKeyCharModel(string="test_value2")
+        fk_model2 = FkToChar()
+        fk_model2.out = char_model2
+        char_model2.save()
+        fk_model2.save()
+        self.assertEqual(fk_model2.out_id, "test_value2")
+        self.assertTrue(FkToChar.objects.filter(out=char_model2).exists())

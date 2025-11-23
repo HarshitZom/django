@@ -933,14 +933,16 @@ class Model(metaclass=ModelBase):
                         "%s() prohibited to prevent data loss due to unsaved "
                         "related object '%s'." % (operation_name, field.name)
                     )
-                elif getattr(self, field.attname) is None:
-                    # Use pk from related object if it has been saved after
-                    # an assignment.
-                    setattr(self, field.attname, obj.pk)
                 # If the relationship's pk/to_field was changed, clear the
                 # cached relationship.
                 if getattr(obj, field.target_field.attname) != getattr(self, field.attname):
                     field.delete_cached_value(self)
+                # Use the target field value from the related object if it has been
+                # saved after an assignment. This handles the case where a related
+                # object is assigned before its primary key/to_field is set (e.g., for
+                # non-auto primary keys like CharField).
+                if getattr(self, field.attname) != getattr(obj, field.target_field.attname):
+                    setattr(self, field.attname, getattr(obj, field.target_field.attname))
 
     def delete(self, using=None, keep_parents=False):
         using = using or router.db_for_write(self.__class__, instance=self)
