@@ -68,6 +68,11 @@ class IntEnum(enum.IntEnum):
     B = 2
 
 
+class Mixin:
+    """A mixin class for testing model base serialization."""
+    pass
+
+
 class OperationWriterTests(SimpleTestCase):
 
     def test_empty_signature(self):
@@ -808,3 +813,26 @@ class WriterTests(SimpleTestCase):
     def test_register_non_serializer(self):
         with self.assertRaisesMessage(ValueError, "'TestModel1' must inherit from 'BaseSerializer'."):
             MigrationWriter.register_serializer(complex, TestModel1)
+
+    def test_serialize_type_model(self):
+        """
+        Tests that serializing a model type (models.Model) includes the
+        necessary import statement, especially when used in bases tuple.
+        Regression test for #32990.
+        """
+        # Test serializing models.Model directly
+        string, imports = MigrationWriter.serialize(models.Model)
+        self.assertEqual(string, 'models.Model')
+        self.assertIn('from django.db import models', imports)
+
+    def test_serialize_model_with_mixin_bases(self):
+        """
+        Tests that a CreateModel operation with a mixin and models.Model as
+        bases includes the necessary import statement for models.
+        Regression test for #32990.
+        """
+        # Serialize the bases tuple with a mixin and models.Model
+        string, imports = MigrationWriter.serialize((Mixin, models.Model))
+
+        # Verify that models import is included when serializing the tuple
+        self.assertIn('from django.db import models', imports)
