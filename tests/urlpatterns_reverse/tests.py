@@ -1145,6 +1145,28 @@ class ResolverMatchTests(SimpleTestCase):
             "namespaces=[], route=^no_kwargs/([0-9]+)/([0-9]+)/$)",
         )
 
+    @override_settings(ROOT_URLCONF='urlpatterns_reverse.urls')
+    def test_repr_functools_partial(self):
+        # Test that functools.partial is unwrapped in __repr__
+        match = resolve('/partial/')
+        self.assertIn('urlpatterns_reverse.views.empty_view', repr(match))
+        self.assertNotIn('functools.partial', repr(match))
+
+    @override_settings(ROOT_URLCONF='urlpatterns_reverse.urls')
+    def test_repr_nested_functools_partial(self):
+        # Test that nested functools.partial is unwrapped in __repr__
+        match = resolve('/partial_nested/')
+        self.assertIn('urlpatterns_reverse.views.empty_view', repr(match))
+        self.assertNotIn('functools.partial', repr(match))
+
+    def test_repr_functools_partial_class_based_view(self):
+        # Test that functools.partial wrapping a class-based view is unwrapped
+        from functools import partial
+        partial_cbv = partial(views.view_class_instance, extra_arg='test')
+        match = ResolverMatch(partial_cbv, (), {}, 'test-partial-cbv')
+        self.assertIn('urlpatterns_reverse.views.ViewClass', repr(match))
+        self.assertNotIn('functools.partial', repr(match))
+
 
 @override_settings(ROOT_URLCONF='urlpatterns_reverse.erroneous_urls')
 class ErroneousViewTests(SimpleTestCase):
