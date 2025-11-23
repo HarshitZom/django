@@ -117,6 +117,21 @@ class AdminFormfieldForDBFieldTests(SimpleTestCase):
         self.assertFormfield(Band, 'members', widgets.FilteredSelectMultiple,
                              filter_vertical=['members'])
 
+    def test_formfield_for_manytomany_with_custom_widget(self):
+        """
+        formfield_for_manytomany() should respect a custom widget passed as
+        a kwarg. Refs #XXXXX.
+        """
+        class BandAdmin(admin.ModelAdmin):
+            def formfield_for_manytomany(self, db_field, request, **kwargs):
+                if db_field.name == 'members':
+                    kwargs['widget'] = forms.CheckboxSelectMultiple
+                return super().formfield_for_manytomany(db_field, request, **kwargs)
+
+        ma = BandAdmin(Band, admin.site)
+        ff = ma.formfield_for_manytomany(Band._meta.get_field('members'), request=None)
+        self.assertIsInstance(ff.widget, forms.CheckboxSelectMultiple)
+
     def test_formfield_overrides(self):
         self.assertFormfield(Event, 'start_date', forms.TextInput,
                              formfield_overrides={DateField: {'widget': forms.TextInput}})
