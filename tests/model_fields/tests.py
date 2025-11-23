@@ -7,8 +7,8 @@ from django.test import SimpleTestCase, TestCase
 from django.utils.functional import lazy
 
 from .models import (
-    Bar, Choiceful, Foo, RenamedField, VerboseNameField, Whiz, WhizDelayed,
-    WhizIter, WhizIterEmpty,
+    Bar, Choiceful, CustomGetDisplayModel, Foo, RenamedField,
+    VerboseNameField, Whiz, WhizDelayed, WhizIter, WhizIterEmpty,
 )
 
 
@@ -185,6 +185,18 @@ class GetFieldDisplayTests(SimpleTestCase):
         self.assertEqual(WhizIterEmpty(c="b").c, "b")      # Invalid value
         self.assertIsNone(WhizIterEmpty(c=None).c)         # Blank value
         self.assertEqual(WhizIterEmpty(c='').c, '')        # Empty value
+
+    def test_overriding_get_FIELD_display(self):
+        """
+        Model methods can override default get_FOO_display() behavior.
+        Regression test for #31146.
+        """
+        obj = CustomGetDisplayModel(foo='a')
+        # Custom method should return 'custom', not 'A' from choices
+        self.assertEqual(obj.get_foo_display(), 'custom')
+        obj.foo = 'b'
+        # Custom method should still return 'custom', not 'B'
+        self.assertEqual(obj.get_foo_display(), 'custom')
 
 
 class GetChoicesTests(SimpleTestCase):

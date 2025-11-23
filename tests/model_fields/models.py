@@ -68,6 +68,18 @@ class WhizIterEmpty(models.Model):
     c = models.CharField(choices=iter(()), blank=True, max_length=1)
 
 
+class CustomGetDisplayModel(models.Model):
+    """Model with custom get_foo_display method."""
+    foo = models.CharField(
+        max_length=10,
+        choices=[('a', 'A'), ('b', 'B')],
+    )
+
+    def get_foo_display(self):
+        """Custom implementation that overrides the default."""
+        return 'custom'
+
+
 class Choiceful(models.Model):
     no_choices = models.IntegerField(null=True)
     empty_choices = models.IntegerField(choices=(), null=True)
