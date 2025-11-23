@@ -154,7 +154,43 @@ class PostgreSqlDbshellCommandTestCase(SimpleTestCase):
     def test_parameters(self):
         self.assertEqual(
             self.settings_to_cmd_args_env({"NAME": "dbname"}, ["--help"]),
-            (["psql", "dbname", "--help"], None),
+            (["psql", "--help", "dbname"], None),
+        )
+
+    def test_parameters_with_command(self):
+        self.assertEqual(
+            self.settings_to_cmd_args_env(
+                {"NAME": "dbname"}, ["-c", "select * from some_table;"]
+            ),
+            (["psql", "-c", "select * from some_table;", "dbname"], None),
+        )
+
+    def test_parameters_with_host_and_port(self):
+        self.assertEqual(
+            self.settings_to_cmd_args_env(
+                {
+                    "NAME": "dbname",
+                    "USER": "someuser",
+                    "HOST": "somehost",
+                    "PORT": "444",
+                },
+                ["-c", "select * from some_table;"],
+            ),
+            (
+                [
+                    "psql",
+                    "-U",
+                    "someuser",
+                    "-h",
+                    "somehost",
+                    "-p",
+                    "444",
+                    "-c",
+                    "select * from some_table;",
+                    "dbname",
+                ],
+                None,
+            ),
         )
 
     @skipUnless(connection.vendor == "postgresql", "Requires a PostgreSQL connection")
