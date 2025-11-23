@@ -43,7 +43,7 @@ language_code_re = _lazy_re_compile(
     re.IGNORECASE
 )
 
-language_code_prefix_re = _lazy_re_compile(r'^/(\w+([@-]\w+)?)(/|$)')
+language_code_prefix_re = _lazy_re_compile(r'^/([a-z]{1,8}(?:[@-][a-z0-9]{1,4})*)(/|$)', re.IGNORECASE)
 
 
 @receiver(setting_changed)
@@ -508,7 +508,7 @@ def get_language_from_path(path, strict=False):
     regex_match = language_code_prefix_re.match(path)
     if not regex_match:
         return None
-    lang_code = regex_match[1]
+    lang_code = regex_match[1].lower()
     try:
         return get_supported_language_variant(lang_code, strict=strict)
     except LookupError:
