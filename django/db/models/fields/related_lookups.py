@@ -86,18 +86,44 @@ class RelatedIn(In):
                     AND)
             return root_constraint.as_sql(compiler, connection)
         else:
-            if (not getattr(self.rhs, 'has_select_fields', True) and
-                    not getattr(self.lhs.field.target_field, 'primary_key', False)):
-                self.rhs.clear_select_clause()
-                if (getattr(self.lhs.output_field, 'primary_key', False) and
-                        self.lhs.output_field.model == self.rhs.model):
-                    # A case like Restaurant.objects.filter(place__in=restaurant_qs),
-                    # where place is a OneToOneField and the primary key of
-                    # Restaurant.
-                    target_field = self.lhs.field.name
-                else:
-                    target_field = self.lhs.field.target_field.name
-                self.rhs.add_fields([target_field], True)
+            # Check if we need to add only the target field to the subquery.
+            # This is needed when the RHS:
+            # 1. Doesn't have explicit select fields, OR
+            # 2. Only has default_cols set (would select all fields by default)
+            #    without any explicit select fields
+            has_no_select = not getattr(self.rhs, 'has_select_fields', True)
+            has_only_default_cols = (
+                getattr(self.rhs, 'default_cols', False) and
+                not self.rhs.select
+            )
+
+            if has_no_select or has_only_default_cols:
+                # Narrow the subquery to only the target field to ensure the
+                # subquery returns only one column for use in the IN clause.
+                if not getattr(self.lhs.field.target_field, 'primary_key', False):
+                    # Non-primary key target field
+                    self.rhs.clear_select_clause()
+                    if (getattr(self.lhs.output_field, 'primary_key', False) and
+                            self.lhs.output_field.model == self.rhs.model):
+                        # A case like Restaurant.objects.filter(place__in=restaurant_qs),
+                        # where place is a OneToOneField and the primary key of
+                        # Restaurant.
+                        target_field = self.lhs.field.name
+                    else:
+                        target_field = self.lhs.field.target_field.name
+                    self.rhs.add_fields([target_field], True)
+                elif has_only_default_cols:
+                    # Primary key target field with default_cols=True but no explicit select.
+                    # This case needs the fix for QuerySets used in Q() OR conditions where
+                    # default_cols=True would cause all fields to be selected instead of just
+                    # the PK, leading to "subquery must return only one column" errors.
+                    self.rhs.clear_select_clause()
+                    if (getattr(self.lhs.output_field, 'primary_key', False) and
+                            self.lhs.output_field.model == self.rhs.model):
+                        target_field = self.lhs.field.name
+                    else:
+                        target_field = self.lhs.field.target_field.name
+                    self.rhs.add_fields([target_field], True)
             return super().as_sql(compiler, connection)
 
 

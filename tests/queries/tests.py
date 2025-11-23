@@ -3971,3 +3971,70 @@ class Ticket23622Tests(TestCase):
             set(Ticket23605A.objects.filter(qy).values_list('pk', flat=True))
         )
         self.assertSequenceEqual(Ticket23605A.objects.filter(qx), [a2])
+
+    def test_q_or_with_m2m_queryset_in_lookup(self):
+        """
+        Test that Q object OR with M2M __in lookup using a QuerySet works correctly.
+        Regression test for issue where subqueries in Q OR conditions would select
+        all columns instead of just the target field, causing "subquery must return
+        only one column" database errors.
+        """
+        # Create some test tags
+        tag1 = Tag.objects.create(name='tag1')
+        tag2 = Tag.objects.create(name='tag2')
+        tag3 = Tag.objects.create(name='tag3')
+
+        # Create items with different tag configurations
+        item1 = Item.objects.create(
+            name='item1',
+            created=datetime.datetime(2024, 1, 1),
+            creator=self.a1,
+            note=self.n1
+        )
+        item1.tags.add(tag1)
+
+        item2 = Item.objects.create(
+            name='item2',
+            created=datetime.datetime(2024, 1, 2),
+            creator=self.a2,
+            note=self.n2
+        )
+        item2.tags.add(tag2)
+
+        item3 = Item.objects.create(
+            name='item3',
+            created=datetime.datetime(2024, 1, 3),
+            creator=self.a3,
+            note=self.n3
+        )
+        # item3 has no tags
+
+        # Get a queryset of tags to use in the filter
+        target_tags = Tag.objects.filter(name__in=['tag1'])
+
+        # Annotate with count
+        queryset = Item.objects.annotate(Count('tags'))
+
+        # Test 1: Using __id__in with values_list (this should work in both old and new versions)
+        result1 = queryset.filter(
+            Q(tags__id__in=target_tags.values_list('id', flat=True))
+            | Q(tags__count=0)
+        ).distinct()
+        self.assertSequenceEqual(
+            sorted(result1, key=lambda x: x.name),
+            [item1, item3]
+        )
+
+        # Test 2: Using __in with QuerySet (this is the regression case)
+        # This should produce the same result as Test 1
+        result2 = queryset.filter(
+            Q(tags__in=target_tags)
+            | Q(tags__count=0)
+        ).distinct()
+        self.assertSequenceEqual(
+            sorted(result2, key=lambda x: x.name),
+            [item1, item3]
+        )
+
+        # Both approaches should yield the same results
+        self.assertCountEqual(result1, result2)
