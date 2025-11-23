@@ -2,7 +2,7 @@ import datetime
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.forms.models import ModelChoiceIterator
+from django.forms.models import ModelChoiceIterator, ModelChoiceIteratorValue
 from django.forms.widgets import CheckboxSelectMultiple
 from django.template import Context, Template
 from django.test import TestCase
@@ -373,3 +373,124 @@ class ModelChoiceFieldTests(TestCase):
         )
         with self.assertNumQueries(2):
             template.render(Context({'form': CategoriesForm()}))
+
+
+class ModelChoiceIteratorValueTests(TestCase):
+    """Tests for ModelChoiceIteratorValue hashability and equality."""
+
+    def test_modelchoiceiteratorvalue_is_hashable(self):
+        """ModelChoiceIteratorValue should be hashable."""
+        obj = Category.objects.create(name='Test', slug='test', url='test')
+        value = ModelChoiceIteratorValue(obj.pk, obj)
+        # This should not raise TypeError
+        hash(value)
+
+    def test_modelchoiceiteratorvalue_hash_equality(self):
+        """Two ModelChoiceIteratorValue instances with the same value should have the same hash."""
+        obj = Category.objects.create(name='Test', slug='test', url='test')
+        value1 = ModelChoiceIteratorValue(obj.pk, obj)
+        value2 = ModelChoiceIteratorValue(obj.pk, obj)
+        self.assertEqual(hash(value1), hash(value2))
+
+    def test_modelchoiceiteratorvalue_can_be_dict_key(self):
+        """ModelChoiceIteratorValue should work as a dictionary key."""
+        obj = Category.objects.create(name='Test', slug='test', url='test')
+        value = ModelChoiceIteratorValue(obj.pk, obj)
+        # This should not raise TypeError: unhashable type
+        test_dict = {value: 'test_data'}
+        self.assertEqual(test_dict[value], 'test_data')
+
+    def test_modelchoiceiteratorvalue_in_dict_lookup(self):
+        """ModelChoiceIteratorValue should work in dictionary membership testing."""
+        obj1 = Category.objects.create(name='Test1', slug='test1', url='test1')
+        obj2 = Category.objects.create(name='Test2', slug='test2', url='test2')
+        value1 = ModelChoiceIteratorValue(obj1.pk, obj1)
+        value2 = ModelChoiceIteratorValue(obj2.pk, obj2)
+
+        test_dict = {value1: 'data1', value2: 'data2'}
+        self.assertIn(value1, test_dict)
+        self.assertIn(value2, test_dict)
+        self.assertEqual(test_dict[value1], 'data1')
+        self.assertEqual(test_dict[value2], 'data2')
+
+    def test_modelchoiceiteratorvalue_in_set(self):
+        """ModelChoiceIteratorValue should work in sets."""
+        obj1 = Category.objects.create(name='Test1', slug='test1', url='test1')
+        obj2 = Category.objects.create(name='Test2', slug='test2', url='test2')
+        value1 = ModelChoiceIteratorValue(obj1.pk, obj1)
+        value2 = ModelChoiceIteratorValue(obj2.pk, obj2)
+
+        # This should not raise TypeError: unhashable type
+        test_set = {value1, value2}
+        self.assertEqual(len(test_set), 2)
+        self.assertIn(value1, test_set)
+        self.assertIn(value2, test_set)
+
+    def test_modelchoiceiteratorvalue_equality_with_raw_value(self):
+        """ModelChoiceIteratorValue should equal its raw value."""
+        obj = Category.objects.create(name='Test', slug='test', url='test')
+        value = ModelChoiceIteratorValue(obj.pk, obj)
+        # Test equality with raw pk value
+        self.assertEqual(value, obj.pk)
+
+    def test_modelchoiceiteratorvalue_in_dict_with_raw_key(self):
+        """
+        ModelChoiceIteratorValue should work in dictionary lookups
+        when used with raw values (the use case from the bug report).
+        """
+        obj1 = Category.objects.create(name='Test1', slug='test1', url='test1')
+        obj2 = Category.objects.create(name='Test2', slug='test2', url='test2')
+        value1 = ModelChoiceIteratorValue(obj1.pk, obj1)
+        value2 = ModelChoiceIteratorValue(obj2.pk, obj2)
+
+        # Simulate the use case from the bug report
+        show_fields = {value1: ['field1', 'field2'], value2: ['field3']}
+
+        # This should work without TypeError
+        self.assertIn(value1, show_fields)
+        self.assertEqual(show_fields[value1], ['field1', 'field2'])
+
+    def test_modelchoiceiteratorvalue_hash_consistency(self):
+        """Hash should be consistent with equality."""
+        obj = Category.objects.create(name='Test', slug='test', url='test')
+        value1 = ModelChoiceIteratorValue(obj.pk, obj)
+        value2 = ModelChoiceIteratorValue(obj.pk, obj)
+
+        # If two objects are equal, their hashes must be equal
+        self.assertEqual(value1, value2)
+        self.assertEqual(hash(value1), hash(value2))
+
+    def test_create_option_with_dict_lookup(self):
+        """
+        Test the exact use case from the bug report: using ModelChoiceIteratorValue
+        in dictionary lookup within a custom widget's create_option method.
+        """
+        from django.forms.widgets import Select
+
+        class CustomSelect(Select):
+            def __init__(self, *args, show_fields=None, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.show_fields = show_fields or {}
+
+            def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+                context = super().create_option(name, value, label, selected, index, subindex, attrs)
+                if not value:
+                    return context
+                # This is the problematic line from the bug report
+                if value in self.show_fields:
+                    context['attrs']['data-fields'] = str(self.show_fields[value])
+                return context
+
+        obj1 = Category.objects.create(name='Cat1', slug='cat1', url='cat1')
+        obj2 = Category.objects.create(name='Cat2', slug='cat2', url='cat2')
+
+        # Create show_fields dict with actual pk values
+        show_fields = {obj1.pk: ['first_name', 'last_name'], obj2.pk: ['email']}
+
+        widget = CustomSelect(show_fields=show_fields)
+        field = forms.ModelChoiceField(Category.objects.all(), widget=widget)
+
+        # Render the widget - this will call create_option with ModelChoiceIteratorValue
+        # This should not raise TypeError: unhashable type
+        html = field.widget.render('test', obj1.pk)
+        self.assertIn('data-fields', html)
