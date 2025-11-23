@@ -255,6 +255,23 @@ class TestUtilsHtml(SimpleTestCase):
                 'Search for <a href="http://google.com/?q=">google.com/?q=</a>!'
             ),
             ('foo@example.com', '<a href="mailto:foo@example.com">foo@example.com</a>'),
+            # Test HTML entities with trailing punctuation
+            (
+                'Search for google.com/?q=1&lt! and see.',
+                'Search for <a href="http://google.com/?q=1%3C">google.com/?q=1&lt</a>! and see.'
+            ),
+            (
+                'Check google.com/?q=1&lt;! and see.',
+                'Check <a href="http://google.com/?q=1%3C">google.com/?q=1&lt;</a>! and see.'
+            ),
+            (
+                'Visit google.com/?q=1&gt! now.',
+                'Visit <a href="http://google.com/?q=1%3E">google.com/?q=1&gt</a>! now.'
+            ),
+            (
+                'Try google.com/?q=1&amp! today.',
+                'Try <a href="http://google.com/?q=1">google.com/?q=1&amp</a>! today.'
+            ),
         )
         for value, output in tests:
             with self.subTest(value=value):

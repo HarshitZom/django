@@ -368,6 +368,46 @@ class FunctionTests(SimpleTestCase):
             'Search for <a href="http://google.com/?q=dj%21%60%3F" rel="nofollow">google.com/?q=dj!`?</a>! and see.',
         )
 
+    def test_html_entities_with_trailing_punctuation(self):
+        """
+        Check urlize correctly handles HTML entities with trailing punctuation.
+        """
+        # With autoescape (default), HTML entities in the display text are escaped
+        self.assertEqual(
+            urlize('Search for google.com/?q=1&lt! and see.'),
+            'Search for <a href="http://google.com/?q=1%3C" rel="nofollow">google.com/?q=1&amp;lt</a>! and see.',
+        )
+        self.assertEqual(
+            urlize('Check google.com/?q=1&lt;! and see.'),
+            'Check <a href="http://google.com/?q=1%3C" rel="nofollow">google.com/?q=1&amp;lt;</a>! and see.',
+        )
+        self.assertEqual(
+            urlize('Visit google.com/?q=1&gt! now.'),
+            'Visit <a href="http://google.com/?q=1%3E" rel="nofollow">google.com/?q=1&amp;gt</a>! now.',
+        )
+        self.assertEqual(
+            urlize('Try google.com/?q=1&amp! today.'),
+            'Try <a href="http://google.com/?q=1" rel="nofollow">google.com/?q=1&amp;amp</a>! today.',
+        )
+        self.assertEqual(
+            urlize('Check google.com/?q=&#60;! test.'),
+            'Check <a href="http://google.com/?q=%3C" rel="nofollow">google.com/?q=&amp;#60;</a>! test.',
+        )
+        self.assertEqual(
+            urlize('Visit google.com/?q=&#x3C;! ok.'),
+            'Visit <a href="http://google.com/?q=%3C" rel="nofollow">google.com/?q=&amp;#x3C;</a>! ok.',
+        )
+
+        # Without autoescape, HTML entities remain in their original form
+        self.assertEqual(
+            urlize('Search for google.com/?q=1&lt! and see.', autoescape=False),
+            'Search for <a href="http://google.com/?q=1%3C" rel="nofollow">google.com/?q=1&lt</a>! and see.',
+        )
+        self.assertEqual(
+            urlize('Check google.com/?q=1&lt;! and see.', autoescape=False),
+            'Check <a href="http://google.com/?q=1%3C" rel="nofollow">google.com/?q=1&lt;</a>! and see.',
+        )
+
     def test_non_string_input(self):
         self.assertEqual(urlize(123), '123')
 
