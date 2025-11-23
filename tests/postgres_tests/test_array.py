@@ -1130,3 +1130,21 @@ class TestSplitFormWidget(PostgreSQLWidgetTestCase):
         self.assertIs(widget.value_omitted_from_data({'field_0': 'value'}, {}, 'field'), False)
         self.assertIs(widget.value_omitted_from_data({'field_1': 'value'}, {}, 'field'), False)
         self.assertIs(widget.value_omitted_from_data({'field_0': 'value', 'field_1': 'value'}, {}, 'field'), False)
+
+    def test_checkbox_get_context_attrs_not_shared(self):
+        """
+        Test that CheckboxInput widgets in SplitArrayWidget don't share attrs.
+        Regression test for issue where CheckboxInput.get_context() modifies
+        the attrs dict, causing all checkboxes after the first True value to
+        be incorrectly checked.
+        """
+        widget = SplitArrayWidget(forms.CheckboxInput(), size=5)
+        context = widget.get_context('array', [True, False, True, False, False], {})
+        subwidgets = context['widget']['subwidgets']
+
+        # Verify each checkbox has the correct 'checked' state
+        self.assertIs(subwidgets[0]['attrs'].get('checked', False), True)
+        self.assertIs(subwidgets[1]['attrs'].get('checked', False), False)
+        self.assertIs(subwidgets[2]['attrs'].get('checked', False), True)
+        self.assertIs(subwidgets[3]['attrs'].get('checked', False), False)
+        self.assertIs(subwidgets[4]['attrs'].get('checked', False), False)
