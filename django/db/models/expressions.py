@@ -442,6 +442,48 @@ class CombinedExpression(SQLiteNumericMixin, Expression):
     def set_source_expressions(self, exprs):
         self.lhs, self.rhs = exprs
 
+    def _resolve_output_field(self):
+        # Try to get the output field types of both sides
+        try:
+            lhs_type = self.lhs.output_field.get_internal_type()
+        except (AttributeError, FieldError):
+            lhs_type = None
+
+        try:
+            rhs_type = self.rhs.output_field.get_internal_type()
+        except (AttributeError, FieldError):
+            rhs_type = None
+
+        # Define temporal field types
+        temporal_fields = {'DateField', 'DateTimeField', 'TimeField'}
+
+        # Temporal arithmetic rules for automatic output_field resolution
+        if lhs_type and rhs_type:
+            # Date/DateTime/Time - Date/DateTime/Time = Duration
+            if self.connector == self.SUB and lhs_type in temporal_fields and rhs_type in temporal_fields:
+                return fields.DurationField()
+
+            # Date/DateTime/Time +/- Duration = Date/DateTime/Time
+            if self.connector in (self.ADD, self.SUB):
+                if lhs_type in temporal_fields and rhs_type == 'DurationField':
+                    return self.lhs.output_field
+                if self.connector == self.ADD and lhs_type == 'DurationField' and rhs_type in temporal_fields:
+                    return self.rhs.output_field
+
+            # Duration +/- Duration = Duration
+            if self.connector in (self.ADD, self.SUB) and lhs_type == 'DurationField' and rhs_type == 'DurationField':
+                return fields.DurationField()
+
+            # Duration * Number or Number * Duration = Duration
+            if self.connector in (self.MUL, self.DIV):
+                if lhs_type == 'DurationField':
+                    return fields.DurationField()
+                if self.connector == self.MUL and rhs_type == 'DurationField':
+                    return fields.DurationField()
+
+        # Fall back to default resolution logic
+        return super()._resolve_output_field()
+
     def as_sql(self, compiler, connection):
         try:
             lhs_type = self.lhs.output_field.get_internal_type()

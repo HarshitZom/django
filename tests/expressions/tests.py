@@ -1520,6 +1520,26 @@ class FTimeDeltaTests(TestCase):
         self.assertIsNone(queryset.first().shifted)
 
     @skipUnlessDBFeature('supports_temporal_subtraction')
+    def test_date_subtraction_without_expression_wrapper(self):
+        """
+        Date subtraction should work without ExpressionWrapper.
+        The output_field should be automatically resolved to DurationField.
+        """
+        # Date - Date should return Duration
+        queryset = Experiment.objects.annotate(
+            completion_duration=F('completed') - F('assigned')
+        )
+
+        at_least_5_days = {e.name for e in queryset.filter(completion_duration__gte=datetime.timedelta(days=5))}
+        self.assertEqual(at_least_5_days, {'e3', 'e4', 'e5'})
+
+        at_least_120_days = {e.name for e in queryset.filter(completion_duration__gte=datetime.timedelta(days=120))}
+        self.assertEqual(at_least_120_days, {'e5'})
+
+        less_than_5_days = {e.name for e in queryset.filter(completion_duration__lt=datetime.timedelta(days=5))}
+        self.assertEqual(less_than_5_days, {'e0', 'e1', 'e2'})
+
+    @skipUnlessDBFeature('supports_temporal_subtraction')
     def test_date_subquery_subtraction(self):
         subquery = Experiment.objects.filter(pk=OuterRef('pk')).values('completed')
         queryset = Experiment.objects.annotate(
@@ -1626,6 +1646,46 @@ class FTimeDeltaTests(TestCase):
         )
         for e in qs:
             self.assertEqual(e.delta, delta)
+
+    @skipUnlessDBFeature('supports_temporal_subtraction')
+    def test_temporal_subtraction_without_expression_wrapper(self):
+        """
+        Temporal subtraction should work without ExpressionWrapper.
+        The output_field should be automatically resolved.
+        """
+        # Test case from the issue: datetime - datetime + duration
+        qs = Experiment.objects.annotate(
+            delta=F('end') - F('start') + Value(datetime.timedelta(), output_field=DurationField())
+        )
+        for e in qs:
+            expected = e.end - e.start
+            self.assertEqual(e.delta, expected)
+
+        # Datetime - Datetime should return Duration
+        qs = Experiment.objects.annotate(delta=F('end') - F('start'))
+        for e in qs:
+            self.assertEqual(e.delta, e.end - e.start)
+
+        # Duration + Duration should return Duration
+        qs = Experiment.objects.annotate(
+            double_estimate=F('estimated_time') + F('estimated_time')
+        )
+        for e in qs:
+            self.assertEqual(e.double_estimate, e.estimated_time + e.estimated_time)
+
+        # Datetime + Duration should return Datetime
+        qs = Experiment.objects.annotate(
+            new_end=F('start') + F('estimated_time')
+        )
+        for e in qs:
+            self.assertEqual(e.new_end, e.start + e.estimated_time)
+
+        # Datetime - Duration should return Datetime
+        qs = Experiment.objects.annotate(
+            earlier_start=F('end') - F('estimated_time')
+        )
+        for e in qs:
+            self.assertEqual(e.earlier_start, e.end - e.estimated_time)
 
     def test_duration_with_datetime(self):
         # Exclude e1 which has very high precision so we can test this on all
