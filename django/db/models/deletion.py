@@ -232,9 +232,14 @@ class Collector:
         """
         Get a QuerySet of objects related to `objs` via the relation `related`.
         """
-        return related.related_model._base_manager.using(self.using).filter(
+        qs = related.related_model._base_manager.using(self.using).filter(
             **{"%s__in" % related.field.name: objs}
         )
+        # Only fetch the primary key field and the foreign key field to the parent.
+        # This avoids fetching all fields which can cause issues with fields
+        # containing invalid data (e.g., binary data that can't be decoded as unicode).
+        # The related field is needed for correct CASCADE behavior.
+        return qs.only('pk', related.field.name)
 
     def instances_with_model(self):
         for model, instances in self.data.items():

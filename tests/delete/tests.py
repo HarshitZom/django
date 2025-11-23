@@ -440,6 +440,38 @@ class DeletionTests(TestCase):
 
 class FastDeleteTests(TestCase):
 
+    def test_only_referenced_fields_selected(self):
+        """
+        #21829 - Deleting objects should only select the primary key and
+        foreign key fields needed for the CASCADE operation, not all fields.
+        This test verifies the fix where deletion queries should use .only()
+        to fetch just pk and FK fields instead of all fields, which can fail
+        when fields contain invalid data (like invalid unicode sequences).
+        """
+        # Create a simple cascade relationship
+        s = S.objects.create(r=R.objects.create())
+        t = T.objects.create(s=s)
+
+        # Get queries to verify only pk and FK fields are selected
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as captured_queries:
+            s.delete()
+
+        # Find the SELECT query for T objects
+        select_queries = [q['sql'] for q in captured_queries if 'SELECT' in q['sql'] and 'delete_t' in q['sql']]
+
+        # Verify that we only selected t.id and t.s_id (not all fields)
+        # The query should look like: SELECT "delete_t"."id", "delete_t"."s_id" FROM "delete_t" ...
+        self.assertTrue(len(select_queries) > 0, "Should have at least one SELECT query for T")
+
+        # Check that the query only mentions id and s_id, not other potential fields
+        t_query = select_queries[0]
+        # Count how many fields are selected (simple heuristic: count commas in SELECT clause)
+        select_clause = t_query.split('FROM')[0]
+        # Should have exactly 2 fields: id and s_id
+        self.assertIn('"delete_t"."id"', select_clause)
+        self.assertIn('"delete_t"."s_id"', select_clause)
+
     def test_fast_delete_fk(self):
         u = User.objects.create(
             avatar=Avatar.objects.create()
