@@ -1158,3 +1158,61 @@ class OptimizerTests(SimpleTestCase):
                 ),
             ]
         )
+
+    def test_add_remove_index(self):
+        """
+        AddIndex and RemoveIndex should collapse into nothing.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.AddIndex(
+                    "Pony",
+                    models.Index(fields=["pink", "weight"], name="my_name_idx"),
+                ),
+                migrations.RemoveIndex("Pony", "my_name_idx"),
+            ],
+            [],
+        )
+
+    def test_remove_add_index(self):
+        """
+        RemoveIndex and AddIndex should collapse into nothing.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.RemoveIndex("Pony", "my_name_idx"),
+                migrations.AddIndex(
+                    "Pony",
+                    models.Index(fields=["pink", "weight"], name="my_name_idx"),
+                ),
+            ],
+            [],
+        )
+
+    def test_add_remove_index_different_names(self):
+        """
+        AddIndex and RemoveIndex with different names should not optimize.
+        """
+        self.assertDoesNotOptimize(
+            [
+                migrations.AddIndex(
+                    "Pony",
+                    models.Index(fields=["pink", "weight"], name="my_name_idx"),
+                ),
+                migrations.RemoveIndex("Pony", "other_idx"),
+            ],
+        )
+
+    def test_add_remove_index_different_models(self):
+        """
+        AddIndex and RemoveIndex with different models should not optimize.
+        """
+        self.assertDoesNotOptimize(
+            [
+                migrations.AddIndex(
+                    "Pony",
+                    models.Index(fields=["pink", "weight"], name="my_name_idx"),
+                ),
+                migrations.RemoveIndex("Horse", "my_name_idx"),
+            ],
+        )
