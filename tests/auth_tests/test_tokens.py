@@ -110,3 +110,36 @@ class TokenGeneratorTest(TestCase):
         legacy_token = p_old_generator.make_token(user)
         self.assertIs(p_old_generator.check_token(user, legacy_token), True)
         self.assertIs(p_new_generator.check_token(user, legacy_token), True)
+
+    def test_token_invalidated_on_email_change(self):
+        """
+        Changing the user's email address should invalidate the password
+        reset token.
+        """
+        user = User.objects.create_user('tokentestuser', 'test@example.com', 'testpw')
+        p0 = PasswordResetTokenGenerator()
+        tk1 = p0.make_token(user)
+        # Token is valid with original email
+        self.assertIs(p0.check_token(user, tk1), True)
+
+        # Change the user's email address
+        user.email = 'newemail@example.com'
+        user.save()
+
+        # Token should now be invalid
+        self.assertIs(p0.check_token(user, tk1), False)
+
+    def test_token_with_empty_email(self):
+        """
+        Test that the token generator works for users with an empty email field.
+        """
+        user = User.objects.create_user('tokentestuser', '', 'testpw')
+        p0 = PasswordResetTokenGenerator()
+        tk1 = p0.make_token(user)
+        # Token should still work for users with empty email
+        self.assertIs(p0.check_token(user, tk1), True)
+
+        # Setting an email should invalidate the token
+        user.email = 'newemail@example.com'
+        user.save()
+        self.assertIs(p0.check_token(user, tk1), False)
