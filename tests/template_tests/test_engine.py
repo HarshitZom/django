@@ -21,6 +21,42 @@ class RenderToStringTest(SimpleTestCase):
             'obj:test\n',
         )
 
+    def test_autoescape_off(self):
+        """
+        Test that render_to_string honors the autoescape attribute.
+        """
+        engine = Engine(dirs=[TEMPLATE_DIR], autoescape=False)
+        output = engine.render_to_string('test_autoescape.html', {'var': '<h1>Test</h1>'})
+        self.assertEqual(output, '<h1>Test</h1>')
+
+    def test_autoescape_on(self):
+        """
+        Test that render_to_string autoescapes when autoescape=True (default).
+        """
+        engine = Engine(dirs=[TEMPLATE_DIR], autoescape=True)
+        output = engine.render_to_string('test_autoescape.html', {'var': '<h1>Test</h1>'})
+        self.assertEqual(output, '&lt;h1&gt;Test&lt;/h1&gt;')
+
+    def test_autoescape_with_existing_context(self):
+        """
+        Test that autoescape works when a Context object is passed directly.
+        """
+        engine = Engine(dirs=[TEMPLATE_DIR], autoescape=False)
+        context = Context({'var': '<h1>Test</h1>'}, autoescape=False)
+        output = engine.render_to_string('test_autoescape.html', context)
+        self.assertEqual(output, '<h1>Test</h1>')
+
+    def test_autoescape_off_with_template_list(self):
+        """
+        Test that render_to_string honors autoescape with select_template.
+        """
+        engine = Engine(dirs=[TEMPLATE_DIR], autoescape=False)
+        output = engine.render_to_string(
+            ['nonexistent.html', 'test_autoescape.html'],
+            {'var': '<h1>Test</h1>'}
+        )
+        self.assertEqual(output, '<h1>Test</h1>')
+
 
 class GetDefaultTests(SimpleTestCase):
 
