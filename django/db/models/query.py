@@ -32,6 +32,21 @@ MAX_GET_RESULTS = 21
 REPR_OUTPUT_SIZE = 20
 
 
+def apply_returning_field_converters(value, field, connection):
+    """
+    Apply database converters (e.g., from_db_value) to a value returned
+    from the database for a given field.
+    """
+    if value is None:
+        return value
+    # Get field converters (includes from_db_value if defined)
+    converters = field.get_db_converters(connection)
+    # Apply all converters in sequence
+    for converter in converters:
+        value = converter(value, field, connection)
+    return value
+
+
 class BaseIterable:
     def __init__(self, queryset, chunked_fetch=False, chunk_size=GET_ITERATOR_CHUNK_SIZE):
         self.queryset = queryset
@@ -505,6 +520,8 @@ class QuerySet:
                 for obj_with_pk, results in zip(objs_with_pk, returned_columns):
                     for result, field in zip(results, opts.db_returning_fields):
                         if field != opts.pk:
+                            # Apply database converters (e.g., from_db_value)
+                            result = apply_returning_field_converters(result, field, connection)
                             setattr(obj_with_pk, field.attname, result)
                 for obj_with_pk in objs_with_pk:
                     obj_with_pk._state.adding = False
@@ -518,6 +535,8 @@ class QuerySet:
                     assert len(returned_columns) == len(objs_without_pk)
                 for obj_without_pk, results in zip(objs_without_pk, returned_columns):
                     for result, field in zip(results, opts.db_returning_fields):
+                        # Apply database converters (e.g., from_db_value)
+                        result = apply_returning_field_converters(result, field, connection)
                         setattr(obj_without_pk, field.attname, result)
                     obj_without_pk._state.adding = False
                     obj_without_pk._state.db = self.db

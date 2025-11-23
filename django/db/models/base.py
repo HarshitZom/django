@@ -872,6 +872,8 @@ class Model(metaclass=ModelBase):
             results = self._do_insert(cls._base_manager, using, fields, returning_fields, raw)
             if results:
                 for value, field in zip(results[0], returning_fields):
+                    # Apply database converters (e.g., from_db_value)
+                    value = self._apply_field_converters(value, field, using)
                     setattr(self, field.attname, value)
         return updated
 
@@ -911,6 +913,21 @@ class Model(metaclass=ModelBase):
             [self], fields=fields, returning_fields=returning_fields,
             using=using, raw=raw,
         )
+
+    def _apply_field_converters(self, value, field, using):
+        """
+        Apply database converters (e.g., from_db_value) to a value returned
+        from the database for a given field.
+        """
+        if value is None:
+            return value
+        connection = connections[using]
+        # Get field converters (includes from_db_value if defined)
+        converters = field.get_db_converters(connection)
+        # Apply all converters in sequence
+        for converter in converters:
+            value = converter(value, field, connection)
+        return value
 
     def _prepare_related_fields_for_save(self, operation_name):
         # Ensure that a model instance without a PK hasn't been assigned to
