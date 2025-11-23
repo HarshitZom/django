@@ -1507,6 +1507,33 @@ class FormsFormsetTestCase(SimpleTestCase):
         self.assertIs(formset._should_delete_form(formset.forms[1]), False)
         self.assertIs(formset._should_delete_form(formset.forms[2]), False)
 
+    def test_empty_form_with_can_delete_and_can_delete_extra_false(self):
+        """
+        Test that empty_form works correctly when can_delete=True and
+        can_delete_extra=False. The empty_form should not have a DELETE field
+        since it represents an extra form (index is None).
+        """
+        ChoiceFormFormset = formset_factory(
+            form=Choice,
+            can_delete=True,
+            can_delete_extra=False,
+        )
+        formset = ChoiceFormFormset()
+        # Should not raise TypeError when accessing empty_form
+        empty_form = formset.empty_form
+        # empty_form should not have DELETE field since it's an extra form
+        self.assertNotIn("DELETE", empty_form.fields)
+
+        # When there are initial forms, they should have DELETE field
+        formset_with_initial = ChoiceFormFormset(
+            initial=[{"choice": "Test", "votes": "1"}]
+        )
+        empty_form_with_initial = formset_with_initial.empty_form
+        # empty_form still should not have DELETE field
+        self.assertNotIn("DELETE", empty_form_with_initial.fields)
+        # But the initial form should have DELETE field
+        self.assertIn("DELETE", formset_with_initial.forms[0].fields)
+
     def test_template_name_uses_renderer_value(self):
         class CustomRenderer(TemplatesSetting):
             formset_template_name = "a/custom/formset/template.html"
