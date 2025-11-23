@@ -79,6 +79,31 @@ class CheckConstraintTests(TestCase):
         expected_name = 'price_gt_discounted_price'
         self.assertIn(expected_name, constraints)
 
+    def test_check_constraint_with_or_condition(self):
+        """
+        Test that CheckConstraint with OR operator generates correct SQL
+        without table-qualified column names (avoiding SQLite/Oracle errors).
+        Regression test for #30408.
+        """
+        from django.db.models.sql.query import Query
+
+        check = models.Q(price__gt=5, name__isnull=False) | models.Q(price__lte=5)
+        constraint = models.CheckConstraint(check=check, name='price_check')
+
+        # Use Query to build the WHERE clause (this is what CheckConstraint uses internally)
+        query = Query(model=Product)
+        where = query.build_where(check)
+        compiler = query.get_compiler(connection=connection)
+        sql, params = where.as_sql(compiler, connection)
+
+        # SQL should not contain table-qualified column names like
+        # "table_name"."column_name" which cause issues on SQLite and Oracle
+        # during table renames in migrations
+        self.assertNotIn('constraints_product', sql.lower())
+        # Ensure all column references are unqualified
+        self.assertIn('"price"', sql)
+        self.assertIn('"name"', sql)
+
 
 class UniqueConstraintTests(TestCase):
     @classmethod
