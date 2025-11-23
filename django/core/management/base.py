@@ -71,6 +71,32 @@ class CommandParser(ArgumentParser):
         else:
             raise CommandError("Error: %s" % message)
 
+    def add_subparsers(self, **kwargs):
+        """
+        Override add_subparsers to use a custom _SubParsersAction that ensures
+        subparsers inherit CommandParser's error formatting behavior.
+        """
+        if "parser_class" not in kwargs:
+            kwargs["parser_class"] = type(self)
+
+        action = super().add_subparsers(**kwargs)
+
+        # Wrap the add_parser method to pass CommandParser-specific arguments
+        original_add_parser = action.add_parser
+
+        def add_parser_with_command_args(name, **parser_kwargs):
+            # Pass CommandParser-specific kwargs to subparsers if not already set
+            if "missing_args_message" not in parser_kwargs:
+                parser_kwargs["missing_args_message"] = self.missing_args_message
+            if "called_from_command_line" not in parser_kwargs:
+                parser_kwargs["called_from_command_line"] = (
+                    self.called_from_command_line
+                )
+            return original_add_parser(name, **parser_kwargs)
+
+        action.add_parser = add_parser_with_command_args
+        return action
+
 
 def handle_default_options(options):
     """

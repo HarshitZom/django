@@ -406,6 +406,26 @@ class CommandTests(SimpleTestCase):
         with self.assertRaisesMessage(CommandError, msg):
             management.call_command("subparser_dest", subcommand="foo", bar=12)
 
+    def test_subparser_error_formatting(self):
+        """
+        Subparsers should raise CommandError with proper error messages
+        instead of causing stack traces when called programmatically.
+        """
+        # Test missing required argument to subparser raises CommandError
+        msg = "Error: the following arguments are required: name"
+        with self.assertRaisesMessage(CommandError, msg):
+            management.call_command("test_subparser_error", "create")
+
+    def test_subparser_error_formatting_nested(self):
+        """
+        Nested subparsers should also raise CommandError with proper error
+        messages instead of causing stack traces.
+        """
+        # Test missing required argument to nested subparser raises CommandError
+        msg = "Error: the following arguments are required: --bar"
+        with self.assertRaisesMessage(CommandError, msg):
+            management.call_command("subparser_required", "foo_1", "foo_2")
+
     def test_create_parser_kwargs(self):
         """BaseCommand.create_parser() passes kwargs to CommandParser."""
         epilog = "some epilog text"
