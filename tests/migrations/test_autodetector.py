@@ -35,6 +35,22 @@ class DeconstructibleObject:
         )
 
 
+class CustomForeignKeyField(models.ForeignKey):
+    """
+    A custom ForeignKey field that hardcodes its 'to' argument.
+    Used to test that the autodetector can handle fields that don't
+    include 'to' in their deconstructed kwargs.
+    """
+    def __init__(self, *args, **kwargs):
+        kwargs['to'] = 'testapp.Author'
+        super().__init__(*args, **kwargs)
+
+    def deconstruct(self):
+        name, path, args, kwargs = super().deconstruct()
+        del kwargs["to"]
+        return name, path, args, kwargs
+
+
 class AutodetectorTests(TestCase):
     """
     Tests the migration autodetector.
@@ -2813,6 +2829,27 @@ class AutodetectorTests(TestCase):
         self.assertOperationTypes(changes, 'app', 0, ['RemoveField', 'CreateModel'])
         self.assertOperationAttributes(changes, 'app', 0, 0, name='title', model_name='readable')
         self.assertOperationAttributes(changes, 'app', 0, 1, name='book')
+
+    def test_custom_foreign_key_with_hardcoded_to(self):
+        """
+        Test that the autodetector can handle custom ForeignKey fields that
+        hardcode their 'to' argument and remove it from their deconstructed
+        kwargs. Regression test for #xxxxx.
+        """
+        before = ProjectState()
+        before.add_model(ModelState('testapp', 'Author', [('id', models.AutoField(primary_key=True))]))
+        after = ProjectState()
+        after.add_model(ModelState('testapp', 'Author', [('id', models.AutoField(primary_key=True))]))
+        after.add_model(ModelState('testapp', 'Book', [
+            ('id', models.AutoField(primary_key=True)),
+            ('author', CustomForeignKeyField(on_delete=models.CASCADE))
+        ]))
+        changes = MigrationAutodetector(before, after)._detect_changes()
+        # The autodetector should successfully detect the changes without
+        # raising a KeyError when trying to delete the 'to' key.
+        self.assertEqual(len(changes['testapp']), 1)
+        self.assertEqual(len(changes['testapp'][0].operations), 1)
+        self.assertEqual(changes['testapp'][0].operations[0].__class__.__name__, 'CreateModel')
 
     def test_parse_number(self):
         tests = [
