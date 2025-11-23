@@ -1666,6 +1666,7 @@ class Query(BaseExpression):
             filter_expr = (filter_lhs, OuterRef(filter_rhs.name))
         # Generate the inner query.
         query = Query(self.model)
+        query._filtered_relations = self._filtered_relations
         query.add_filter(filter_expr)
         query.clear_ordering(True)
         # Try to have as simple as possible subquery -> trim leading joins from
@@ -2158,9 +2159,80 @@ class Query(BaseExpression):
             select_alias = lookup_tables[trimmed_paths]
         # The found starting point is likely a Join instead of a BaseTable reference.
         # But the first entry in the query's FROM clause must not be a JOIN.
+        # Remove any tables with refcount 0 from alias_map to avoid including them in FROM clause
+        tables_to_remove = [t for t in list(self.alias_map.keys()) if self.alias_refcount[t] == 0]
+        for t in tables_to_remove:
+            del self.alias_map[t]
+            del self.alias_refcount[t]
         for table in self.alias_map:
             if self.alias_refcount[table] > 0:
-                self.alias_map[table] = BaseTable(self.alias_map[table].table_name, table)
+                join = self.alias_map[table]
+                # If the join has a filtered_relation, we need to add its condition to the WHERE clause
+                # since we're converting it to a BaseTable and losing the ON clause conditions.
+                if hasattr(join, 'filtered_relation') and join.filtered_relation:
+                    filtered_relation = join.filtered_relation
+                    # The FilteredRelation's condition needs to be added to the WHERE clause.
+                    # The condition is defined relative to the parent model (e.g., Q(book__title__iexact='value')),
+                    # but in the subquery we're selecting from the child table directly.
+                    # We need to transform the condition to remove the relation prefix.
+                    def transform_condition(q_obj, prefix):
+                        """Transform Q object by stripping the relation prefix from lookups."""
+                        from django.db.models import Q
+                        new_q = Q()
+                        new_q.connector = q_obj.connector
+                        new_q.negated = q_obj.negated
+                        for child in q_obj.children:
+                            if isinstance(child, Q):
+                                new_q.children.append(transform_condition(child, prefix))
+                            else:
+                                lookup, value = child
+                                # Strip the relation prefix (e.g., 'book__title' -> 'title')
+                                if lookup.startswith(prefix + LOOKUP_SEP):
+                                    new_lookup = lookup[len(prefix + LOOKUP_SEP):]
+                                else:
+                                    new_lookup = lookup
+                                new_q.children.append((new_lookup, value))
+                        return new_q
+
+                    transformed_q = transform_condition(filtered_relation.condition, filtered_relation.relation_name)
+
+                    # Get the model for the table we're filtering
+                    # For a reverse relation (book set on author), we need the related model
+                    if hasattr(join.join_field, 'related_model'):
+                        target_model = join.join_field.related_model
+                    elif hasattr(join.join_field, 'model'):
+                        target_model = join.join_field.model
+                    else:
+                        # Fallback: get model from table name
+                        target_model = join.join_field.field.model
+
+                    # Build the condition for the target model using the table alias
+                    # We need to resolve the fields on the target model, not the base model
+                    def build_condition_on_model(q_obj, model, table_alias):
+                        """Build WHERE clause for a Q object on a specific model."""
+                        from django.db.models import Q
+                        from django.db.models.sql.where import WhereNode
+                        where = WhereNode(connector=q_obj.connector, negated=q_obj.negated)
+                        for child in q_obj.children:
+                            if isinstance(child, Q):
+                                child_where = build_condition_on_model(child, model, table_alias)
+                                where.add(child_where, q_obj.connector)
+                            else:
+                                lookup, value = child
+                                # Parse the lookup to get field parts and lookup type
+                                parts = lookup.split(LOOKUP_SEP)
+                                # Get the field from the target model
+                                field = model._meta.get_field(parts[0])
+                                lookup_class = field.get_lookup(parts[1] if len(parts) > 1 else 'exact')
+                                # Create the lookup using the table alias
+                                lhs = field.get_col(table_alias)
+                                lookup_obj = lookup_class(lhs, value)
+                                where.add(lookup_obj, q_obj.connector)
+                        return where
+
+                    condition_where = build_condition_on_model(transformed_q, target_model, table)
+                    self.where.add(condition_where, AND)
+                self.alias_map[table] = BaseTable(join.table_name, table)
                 break
         self.set_select([f.get_col(select_alias) for f in select_fields])
         return trimmed_prefix, contains_louter
