@@ -6,8 +6,9 @@ from django.test import SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext, isolate_apps
 
 from .models import (
-    Base, Chef, CommonInfo, GrandChild, GrandParent, ItalianRestaurant,
-    MixinModel, ParkingLot, Place, Post, Restaurant, Student, SubBase,
+    Base, Chef, ChildOfParentWithOrderingExpression, CommonInfo, GrandChild,
+    GrandParent, ItalianRestaurant, MixinModel, ParkingLot,
+    ParentWithOrderingExpression, Place, Post, Restaurant, Student, SubBase,
     Supplier, Title, Worker,
 )
 
@@ -459,6 +460,34 @@ class ModelInheritanceDataTests(TestCase):
             ],
             attrgetter("name")
         )
+
+    def test_ordering_with_expressions_in_parent(self):
+        """
+        Test that ordering with expressions in Meta.ordering works correctly
+        when used in multi-table inheritance scenarios.
+        """
+        # Create test objects
+        obj1 = ParentWithOrderingExpression.objects.create(name='First', value=10)
+        obj2 = ParentWithOrderingExpression.objects.create(name='Second', value=20)
+
+        child1 = ChildOfParentWithOrderingExpression.objects.create(
+            name='Child1', value=15, extra_field='extra1'
+        )
+        child2 = ChildOfParentWithOrderingExpression.objects.create(
+            name='Child2', value=5, extra_field='extra2'
+        )
+
+        # Test parent ordering (should work with expressions)
+        parent_list = list(ParentWithOrderingExpression.objects.all())
+        self.assertEqual(parent_list[0].value, 20)  # Highest value first
+        self.assertEqual(parent_list[1].value, 15)
+        self.assertEqual(parent_list[2].value, 10)
+        self.assertEqual(parent_list[3].value, 5)
+
+        # Test child ordering (should inherit parent's ordering)
+        child_list = list(ChildOfParentWithOrderingExpression.objects.all())
+        self.assertEqual(child_list[0].value, 15)  # Highest child value first
+        self.assertEqual(child_list[1].value, 5)
 
 
 @isolate_apps('model_inheritance', 'model_inheritance.tests')

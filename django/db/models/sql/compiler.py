@@ -722,6 +722,19 @@ class SQLCompiler:
 
             results = []
             for item in opts.ordering:
+                # If the ordering item is an expression (e.g., OrderBy or F().asc()),
+                # add it directly without trying to parse it as a string field name.
+                if hasattr(item, 'resolve_expression'):
+                    if isinstance(item, Value):
+                        item = Cast(item, item.output_field)
+                    if not isinstance(item, OrderBy):
+                        item = item.asc()
+                    # Reverse the ordering if needed
+                    if order == 'DESC':
+                        item = item.copy()
+                        item.reverse_ordering()
+                    results.append((item, False))
+                    continue
                 results.extend(self.find_ordering_name(item, opts, alias,
                                                        order, already_seen))
             return results

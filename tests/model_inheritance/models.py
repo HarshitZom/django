@@ -12,6 +12,8 @@ Model inheritance exists in two varieties:
 Both styles are demonstrated here.
 """
 from django.db import models
+from django.db.models import F
+from django.db.models.expressions import OrderBy
 
 #
 # Abstract base classes
@@ -194,3 +196,19 @@ class Child(Parent):
 
 class GrandChild(Child):
     pass
+
+
+#
+# Test for ordering expressions in Meta.ordering with multi-table inheritance
+#
+
+class ParentWithOrderingExpression(models.Model):
+    name = models.CharField(max_length=100)
+    value = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = [F('value').desc()]
+
+
+class ChildOfParentWithOrderingExpression(ParentWithOrderingExpression):
+    extra_field = models.CharField(max_length=100, default='')
