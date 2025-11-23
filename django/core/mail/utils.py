@@ -14,6 +14,13 @@ class CachedDnsName:
     def get_fqdn(self):
         if not hasattr(self, '_fqdn'):
             self._fqdn = socket.getfqdn()
+            # Encode hostname to punycode if it contains non-ASCII characters.
+            # This is necessary for internationalized domain names to work
+            # properly in email headers like Message-ID.
+            try:
+                self._fqdn.encode('ascii')
+            except UnicodeEncodeError:
+                self._fqdn = self._fqdn.encode('idna').decode('ascii')
         return self._fqdn
 
 

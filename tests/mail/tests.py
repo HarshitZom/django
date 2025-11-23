@@ -403,6 +403,34 @@ class MailTests(HeadersCheckMixin, SimpleTestCase):
             payload1.as_bytes().endswith(b'\n\n<p>Firstname S=FCrname is a <strong>great</strong> guy.</p>')
         )
 
+    def test_unicode_dns_non_unicode_email(self):
+        """
+        Regression test for #30849 - Non-ASCII domain names should work with
+        non-unicode email encodings by converting to punycode.
+        """
+        from unittest.mock import patch
+        from django.core.mail.utils import CachedDnsName
+
+        # Test with Chinese characters in hostname (漢字 -> xn--p8s937b)
+        dns_name = CachedDnsName()
+        with patch('socket.getfqdn', return_value='漢字'):
+            email = EmailMessage('subject', '', 'from@example.com', ['to@example.com'])
+            email.encoding = 'iso-8859-1'
+            with patch('django.core.mail.message.DNS_NAME', dns_name):
+                message = email.message()
+                # The domain should be converted to punycode
+                self.assertIn('xn--p8s937b', message['Message-ID'])
+
+        # Test with another set of Chinese characters (正宗 -> xn--jbt908a)
+        dns_name2 = CachedDnsName()
+        with patch('socket.getfqdn', return_value='正宗'):
+            email = EmailMessage('subject', '', 'from@example.com', ['to@example.com'])
+            email.encoding = 'iso-8859-1'
+            with patch('django.core.mail.message.DNS_NAME', dns_name2):
+                message = email.message()
+                # The domain should be converted to punycode
+                self.assertIn('xn--jbt908a', message['Message-ID'])
+
     def test_attachments(self):
         """Regression test for #9367"""
         headers = {"Date": "Fri, 09 Nov 2001 01:08:47 -0000", "Message-ID": "foo"}
