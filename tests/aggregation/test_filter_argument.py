@@ -87,3 +87,24 @@ class FilteredAggregateTests(TestCase):
             older_friends_count__gte=2,
         )
         self.assertEqual(qs.get(pk__in=qs.values('pk')), self.a1)
+
+    def test_count_distinct_with_filter(self):
+        # Test that Count with both distinct=True and filter produces valid SQL
+        # This is a regression test for the issue where "COUNT(DISTINCTCASE WHEN...)"
+        # was generated instead of "COUNT(DISTINCT CASE WHEN...)"
+        agg = Count('friends__age', distinct=True, filter=Q(friends__age__gte=40))
+        result = Author.objects.filter(name='test').aggregate(count=agg)
+        # a1 (name='test') has 2 friends (a2 age=60, a3 age=100), both >= 40
+        # Result should be 2 (distinct ages: 60 and 100)
+        self.assertEqual(result['count'], 2)
+
+    def test_count_distinct_with_case_and_filter(self):
+        # Test Count with distinct, Case expression, and filter
+        agg = Count(
+            Case(When(friends__age__gte=40, then='friends__age')),
+            distinct=True,
+            filter=Q(friends__name__startswith='test')
+        )
+        result = Author.objects.filter(name='test').aggregate(count=agg)
+        # Should count distinct ages >= 40 for friends whose names start with 'test'
+        self.assertEqual(result['count'], 2)
