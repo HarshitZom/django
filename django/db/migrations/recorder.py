@@ -1,5 +1,5 @@
 from django.apps.registry import Apps
-from django.db import DatabaseError, models
+from django.db import DatabaseError, models, router
 from django.utils.functional import classproperty
 from django.utils.timezone import now
 
@@ -62,6 +62,9 @@ class MigrationRecorder:
         # in the codebase.
         if self.has_table():
             return
+        # Do not create the table if allow_migrate() returns False
+        if not router.allow_migrate(self.connection.alias, self.Migration._meta.app_label):
+            return
         # Make the table
         try:
             with self.connection.schema_editor() as editor:
@@ -84,13 +87,16 @@ class MigrationRecorder:
     def record_applied(self, app, name):
         """Record that a migration was applied."""
         self.ensure_schema()
-        self.migration_qs.create(app=app, name=name)
+        if router.allow_migrate(self.connection.alias, self.Migration._meta.app_label):
+            self.migration_qs.create(app=app, name=name)
 
     def record_unapplied(self, app, name):
         """Record that a migration was unapplied."""
         self.ensure_schema()
-        self.migration_qs.filter(app=app, name=name).delete()
+        if router.allow_migrate(self.connection.alias, self.Migration._meta.app_label):
+            self.migration_qs.filter(app=app, name=name).delete()
 
     def flush(self):
         """Delete all migration records. Useful for testing migrations."""
-        self.migration_qs.all().delete()
+        if router.allow_migrate(self.connection.alias, self.Migration._meta.app_label):
+            self.migration_qs.all().delete()

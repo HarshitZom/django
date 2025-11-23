@@ -1,6 +1,7 @@
-from django.db import connection, migrations, models
+from django.db import connection, connections, migrations, models
+from django.db.migrations.recorder import MigrationRecorder
 from django.db.migrations.state import ProjectState
-from django.test import override_settings
+from django.test import TransactionTestCase, override_settings
 
 from .test_base import OperationTestBase
 
@@ -169,3 +170,123 @@ class MultiDBOperationTests(OperationTestBase):
     @override_settings(DATABASE_ROUTERS=[MigrateWhenFooRouter()])
     def test_run_python_migrate_foo_router_with_hints(self):
         self._test_run_python('test_mltdb_runpython3', should_run=True, hints={'foo': True})
+
+
+class MigrationRecorderRouterTests(TransactionTestCase):
+    """
+    Tests that MigrationRecorder obeys db_router allow_migrate rules.
+    """
+    available_apps = ['migrations']
+    databases = {'default', 'other'}
+
+    def _get_recorder(self, db_alias):
+        """Helper to get a MigrationRecorder for a specific database."""
+        return MigrationRecorder(connections[db_alias])
+
+    @override_settings(DATABASE_ROUTERS=[MigrateNothingRouter()])
+    def test_ensure_schema_obeys_router_allow_migrate_false(self):
+        """
+        MigrationRecorder.ensure_schema() should not create the
+        django_migrations table on databases where allow_migrate returns False.
+        """
+        recorder = self._get_recorder('default')
+        # Delete the table if it exists
+        if recorder.has_table():
+            with connection.schema_editor() as editor:
+                editor.delete_model(recorder.Migration)
+
+        # Ensure schema should not create the table when router returns False
+        recorder.ensure_schema()
+        self.assertFalse(recorder.has_table())
+
+    @override_settings(DATABASE_ROUTERS=[MigrateEverythingRouter()])
+    def test_ensure_schema_obeys_router_allow_migrate_true(self):
+        """
+        MigrationRecorder.ensure_schema() should create the django_migrations
+        table on databases where allow_migrate returns True.
+        """
+        recorder = self._get_recorder('default')
+        # Delete the table if it exists
+        if recorder.has_table():
+            with connection.schema_editor() as editor:
+                editor.delete_model(recorder.Migration)
+
+        # Ensure schema should create the table when router returns True
+        recorder.ensure_schema()
+        self.assertTrue(recorder.has_table())
+
+        # Clean up
+        with connection.schema_editor() as editor:
+            editor.delete_model(recorder.Migration)
+
+    @override_settings(DATABASE_ROUTERS=[MigrateNothingRouter()])
+    def test_record_applied_obeys_router(self):
+        """
+        MigrationRecorder.record_applied() should not record migrations on
+        databases where allow_migrate returns False.
+        """
+        recorder = self._get_recorder('default')
+        # Ensure table exists for the test
+        if not recorder.has_table():
+            with connection.schema_editor() as editor:
+                editor.create_model(recorder.Migration)
+
+        # Attempt to record a migration
+        recorder.record_applied('test_app', 'test_migration')
+
+        # The migration should NOT be recorded because router returns False
+        applied = recorder.applied_migrations()
+        self.assertNotIn(('test_app', 'test_migration'), applied)
+
+        # Clean up
+        with connection.schema_editor() as editor:
+            editor.delete_model(recorder.Migration)
+
+    @override_settings(DATABASE_ROUTERS=[MigrateEverythingRouter()])
+    def test_record_applied_respects_router_allow_migrate_true(self):
+        """
+        MigrationRecorder.record_applied() should record migrations on
+        databases where allow_migrate returns True.
+        """
+        recorder = self._get_recorder('default')
+        # Ensure table exists for the test
+        if not recorder.has_table():
+            with connection.schema_editor() as editor:
+                editor.create_model(recorder.Migration)
+
+        # Record a migration
+        recorder.record_applied('test_app', 'test_migration')
+
+        # The migration should be recorded because router returns True
+        applied = recorder.applied_migrations()
+        self.assertIn(('test_app', 'test_migration'), applied)
+
+        # Clean up
+        recorder.migration_qs.filter(app='test_app', name='test_migration').delete()
+        with connection.schema_editor() as editor:
+            editor.delete_model(recorder.Migration)
+
+    @override_settings(DATABASE_ROUTERS=[MigrateNothingRouter()])
+    def test_record_unapplied_obeys_router(self):
+        """
+        MigrationRecorder.record_unapplied() should not delete migration records
+        on databases where allow_migrate returns False.
+        """
+        recorder = self._get_recorder('default')
+        # Ensure table exists and has a record
+        if not recorder.has_table():
+            with connection.schema_editor() as editor:
+                editor.create_model(recorder.Migration)
+        recorder.migration_qs.create(app='test_app', name='test_migration')
+
+        # Attempt to record as unapplied
+        recorder.record_unapplied('test_app', 'test_migration')
+
+        # The migration should still be there because router returns False
+        applied = recorder.applied_migrations()
+        self.assertIn(('test_app', 'test_migration'), applied)
+
+        # Clean up
+        recorder.migration_qs.filter(app='test_app', name='test_migration').delete()
+        with connection.schema_editor() as editor:
+            editor.delete_model(recorder.Migration)
