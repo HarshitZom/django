@@ -74,6 +74,11 @@ class AsyncView(View):
         return HttpResponse("Hello (async) world!")
 
 
+class AsyncPostView(View):
+    async def post(self, request, *args, **kwargs):
+        return HttpResponse("Hello (async POST) world!")
+
+
 class ViewTests(SimpleTestCase):
     def test_views_are_correctly_marked(self):
         tests = [
@@ -125,3 +130,20 @@ class ViewTests(SimpleTestCase):
         sync.
         """
         self.assertIs(View.view_is_async, False)
+
+    async def test_async_view_http_method_not_allowed(self):
+        """
+        An async view that doesn't support a request method returns a 405
+        response without raising a TypeError about awaiting.
+        """
+        from django.test import RequestFactory
+
+        rf = RequestFactory()
+        # Test with a view that only has async POST handler
+        view = AsyncPostView.as_view()
+        # Make a GET request (not supported)
+        response = await view(rf.get("/"))
+        self.assertEqual(response.status_code, 405)
+        # Verify POST still works
+        response = await view(rf.post("/"))
+        self.assertEqual(response.status_code, 200)
