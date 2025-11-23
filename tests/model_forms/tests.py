@@ -19,6 +19,7 @@ from django.test import SimpleTestCase, TestCase, skipUnlessDBFeature
 
 from .models import (
     Article, ArticleStatus, Author, Author1, Award, BetterWriter, BigInt, Book,
+    BookAuthor, BookPublisher, BookWithLimitedAuthors,
     Category, Character, Colour, ColourfulItem, CustomErrorMessage, CustomFF,
     CustomFieldForExclusionModel, DateTimePost, DerivedBook, DerivedPost,
     Document, ExplicitPK, FilePathModel, FlexibleDatePost, Homepage,
@@ -2828,6 +2829,35 @@ class LimitChoicesToTests(TestCase):
             self.assertEqual(today_callable_dict.call_count, 2)
             StumpJokeForm()
             self.assertEqual(today_callable_dict.call_count, 3)
+
+    def test_limit_choices_to_q_with_join_duplicates(self):
+        """
+        Regression test: limit_choices_to with Q object involving joins
+        should not create duplicate options in formfield.
+        """
+        from .models import BookPublisher, BookAuthor, BookWithLimitedAuthors
+
+        # Create test data
+        pub1 = BookPublisher.objects.create(name='Penguin Books')
+        pub2 = BookPublisher.objects.create(name='Random House')
+
+        # Create authors - some with the same publisher
+        author1 = BookAuthor.objects.create(name='Author One', publisher=pub1)
+        author2 = BookAuthor.objects.create(name='Author Two', publisher=pub1)
+        author3 = BookAuthor.objects.create(name='Author Three', publisher=pub2)
+
+        # Create a form for the model
+        from django.forms import modelform_factory
+        BookForm = modelform_factory(BookWithLimitedAuthors, fields='__all__')
+        form = BookForm()
+
+        # Get the queryset for the author field
+        author_queryset = form.fields['author'].queryset
+
+        # Check that each author appears only once (no duplicates)
+        author_ids = list(author_queryset.values_list('id', flat=True))
+        self.assertEqual(len(author_ids), len(set(author_ids)),
+                        "Duplicate authors found in formfield queryset")
 
 
 class FormFieldCallbackTests(SimpleTestCase):

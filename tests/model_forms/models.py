@@ -422,6 +422,31 @@ class Student(models.Model):
     study = models.CharField(max_length=30)
 
 
+# Test models for limit_choices_to with Q object involving joins
+class BookPublisher(models.Model):
+    name = models.CharField(max_length=100)
+
+
+class BookAuthor(models.Model):
+    name = models.CharField(max_length=100)
+    publisher = models.ForeignKey(BookPublisher, models.CASCADE, related_name='authors')
+
+
+class BookTag(models.Model):
+    name = models.CharField(max_length=100)
+
+
+class BookWithLimitedAuthors(models.Model):
+    title = models.CharField(max_length=100)
+    tags = models.ManyToManyField(BookTag)
+    # Using Q object with join that can cause duplicates when combined with M2M
+    author = models.ForeignKey(
+        BookAuthor,
+        models.CASCADE,
+        limit_choices_to=models.Q(publisher__name__startswith='P')
+    )
+
+
 # Model for #639
 class Photo(models.Model):
     title = models.CharField(max_length=30)
