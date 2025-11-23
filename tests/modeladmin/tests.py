@@ -699,6 +699,32 @@ class ModelAdminTests(TestCase):
             ["extra", "transport", "id", "DELETE", "main_band"],
         )
 
+    def test_custom_empty_label_with_radio_fields(self):
+        """
+        Custom empty_label set via formfield_for_foreignkey should not be
+        overridden when radio_fields is defined.
+        """
+
+        class ConcertAdmin(ModelAdmin):
+            radio_fields = {"opening_band": VERTICAL}
+
+            def formfield_for_foreignkey(self, db_field, request, **kwargs):
+                if db_field.name == "opening_band":
+                    kwargs["empty_label"] = "Custom Empty Label"
+                return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+        cma = ConcertAdmin(Concert, self.site)
+        form = cma.get_form(request)
+
+        self.assertEqual(
+            type(form.base_fields["opening_band"].widget.widget), AdminRadioSelect
+        )
+        # Check that the custom empty_label is preserved
+        self.assertEqual(
+            list(form.base_fields["opening_band"].widget.choices),
+            [("", "Custom Empty Label"), (self.band.id, "The Doors")],
+        )
+
     def test_log_actions(self):
         ma = ModelAdmin(Band, self.site)
         mock_request = MockRequest()
