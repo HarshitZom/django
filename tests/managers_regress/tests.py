@@ -1,3 +1,5 @@
+import inspect
+
 from django.db import models
 from django.template import Context, Template
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -301,3 +303,27 @@ class TestManagerInheritance(SimpleTestCase):
 
     def test_manager_class_getitem(self):
         self.assertIs(models.Manager[Child1], models.Manager)
+
+    def test_inspect_signature_on_manager_methods(self):
+        """
+        Test that inspect.signature() returns the correct signature for
+        manager methods that are proxied from QuerySet methods.
+        """
+        # Test bulk_create signature
+        sig = inspect.signature(Child1.objects.bulk_create)
+        params = list(sig.parameters.keys())
+        # The signature should include the actual parameters from QuerySet.bulk_create,
+        # not just (*args, **kwargs)
+        self.assertIn("objs", params)
+        self.assertIn("batch_size", params)
+        self.assertIn("ignore_conflicts", params)
+
+        # Test that the parameters have the correct defaults
+        self.assertEqual(sig.parameters["batch_size"].default, None)
+        self.assertEqual(sig.parameters["ignore_conflicts"].default, False)
+
+        # Test another method to ensure it's not just bulk_create
+        sig = inspect.signature(Child1.objects.filter)
+        params = list(sig.parameters.keys())
+        # filter should have **kwargs in its signature
+        self.assertIn("kwargs", params)
