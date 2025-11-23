@@ -1540,6 +1540,65 @@ class ChangeListTests(TestCase):
             'aria-describedby="searchbar_helptext">',
         )
 
+    def test_changelist_view_list_editable_atomicity(self):
+        """
+        Test that list_editable POST operations are atomic and rolled back
+        completely on error.
+        """
+        from django.core.exceptions import ValidationError
+        from unittest.mock import patch
+
+        # Create two Swallow objects
+        swallow_a = Swallow.objects.create(origin="Swallow A", load=1.0, speed=10.0)
+        swallow_b = Swallow.objects.create(origin="Swallow B", load=2.0, speed=20.0)
+
+        # Prepare form data to edit both objects
+        data = {
+            "form-TOTAL_FORMS": "2",
+            "form-INITIAL_FORMS": "2",
+            "form-MIN_NUM_FORMS": "0",
+            "form-MAX_NUM_FORMS": "1000",
+            "form-0-uuid": str(swallow_a.pk),
+            "form-0-origin": "Swallow A",
+            "form-0-load": "5.0",
+            "form-0-speed": "15.0",
+            "form-1-uuid": str(swallow_b.pk),
+            "form-1-origin": "Swallow B",
+            "form-1-load": "6.0",
+            "form-1-speed": "25.0",
+            "_save": "Save",
+        }
+
+        superuser = self._create_superuser("superuser")
+        self.client.force_login(superuser)
+        changelist_url = reverse("admin:admin_changelist_swallow_changelist")
+
+        # Mock save_model to raise an error on the second object
+        original_save_model = SwallowAdmin.save_model
+        call_count = [0]
+
+        def mock_save_model(self, request, obj, form, change):
+            call_count[0] += 1
+            if call_count[0] == 2:
+                # Raise an error when saving the second object
+                raise ValueError("Simulated error during save")
+            original_save_model(self, request, obj, form, change)
+
+        with patch.object(SwallowAdmin, "save_model", mock_save_model):
+            # Attempt to save the edits
+            with self.assertRaises(ValueError):
+                self.client.post(changelist_url, data=data)
+
+        # Refresh objects from database
+        swallow_a.refresh_from_db()
+        swallow_b.refresh_from_db()
+
+        # Verify that NO changes were saved due to transaction rollback
+        self.assertEqual(swallow_a.load, 1.0)
+        self.assertEqual(swallow_a.speed, 10.0)
+        self.assertEqual(swallow_b.load, 2.0)
+        self.assertEqual(swallow_b.speed, 20.0)
+
 
 class GetAdminLogTests(TestCase):
     def test_custom_user_pk_not_named_id(self):
