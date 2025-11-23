@@ -80,3 +80,10 @@ class VehicleMixin(Vehicle):
 
 class Car(VehicleMixin):
     pass
+
+
+class JsonModel(models.Model):
+    """
+    A model with a JSONField for testing readonly display
+    """
+    data = models.JSONField()
