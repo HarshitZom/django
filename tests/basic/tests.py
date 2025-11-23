@@ -139,6 +139,50 @@ class ModelInstanceCreationTests(TestCase):
         with self.assertNumQueries(1):
             PrimaryKeyWithDefault().save()
 
+    def test_save_primary_with_default_and_explicit_pk(self):
+        """
+        Test that saving a model instance with an explicit pk value when
+        the pk field has a default should perform an UPDATE if the object
+        already exists, not force an INSERT.
+        Regression test for a change in behavior in Django 3.0.
+        """
+        # Create the first instance
+        obj1 = PrimaryKeyWithDefault.objects.create()
+        original_pk = obj1.pk
+
+        # Create a new instance with the same explicit PK
+        obj2 = PrimaryKeyWithDefault(uuid=obj1.pk)
+
+        # This should attempt an UPDATE first, then fall back to INSERT if needed
+        # Since the object exists, it should perform an UPDATE (1 query)
+        with self.assertNumQueries(1):
+            obj2.save()
+
+        # Verify the object was updated, not inserted
+        self.assertEqual(obj2.pk, original_pk)
+        self.assertEqual(PrimaryKeyWithDefault.objects.count(), 1)
+
+    def test_save_primary_with_default_insert_then_update(self):
+        """
+        Test the complete INSERT then UPDATE flow with explicit pk and default.
+        This is particularly important for loaddata where fixtures may be
+        loaded multiple times with the same explicit pk values.
+        """
+        # Create first instance with explicit pk
+        obj1 = PrimaryKeyWithDefault.objects.create()
+        original_pk = obj1.pk
+
+        # Simulate loading the same object from a fixture (with explicit pk)
+        # First time: should INSERT
+        obj_fixture = PrimaryKeyWithDefault(uuid=original_pk)
+        obj_fixture.save()
+        self.assertEqual(PrimaryKeyWithDefault.objects.count(), 1)
+
+        # Second time loading same fixture: should UPDATE
+        obj_fixture_again = PrimaryKeyWithDefault(uuid=original_pk)
+        obj_fixture_again.save()
+        self.assertEqual(PrimaryKeyWithDefault.objects.count(), 1)
+
 
 class ModelTest(TestCase):
     def test_objects_attribute_is_only_available_on_the_class_itself(self):

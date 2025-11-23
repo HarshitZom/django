@@ -399,6 +399,9 @@ class ModelState:
     # on the actual save.
     adding = True
     fields_cache = ModelStateFieldsCacheDescriptor()
+    # Track whether the primary key was explicitly set during initialization.
+    # Used to determine if an UPDATE should be attempted when saving.
+    pk_explicitly_set = False
 
 
 class Model(metaclass=ModelBase):
@@ -414,6 +417,11 @@ class Model(metaclass=ModelBase):
 
         # Set up the storage for instance state
         self._state = ModelState()
+
+        # Track if pk was explicitly provided
+        pk_name = opts.pk.name if opts.pk else None
+        pk_attname = opts.pk.attname if opts.pk else None
+        pk_in_kwargs = pk_name in kwargs or pk_attname in kwargs
 
         # There is a rather weird disparity here; if kwargs, it's set, then args
         # overrides it. It should be one or the other; don't duplicate the work
@@ -433,6 +441,9 @@ class Model(metaclass=ModelBase):
                 if val is _DEFERRED:
                     continue
                 _setattr(self, field.attname, val)
+                # Check if this is the pk field being set via args
+                if field.primary_key and val is not None:
+                    self._state.pk_explicitly_set = True
         else:
             # Slower, kwargs-ready version.
             fields_iter = iter(opts.fields)
@@ -441,6 +452,13 @@ class Model(metaclass=ModelBase):
                     continue
                 _setattr(self, field.attname, val)
                 kwargs.pop(field.name, None)
+                # Check if this is the pk field being set via args
+                if field.primary_key and val is not None:
+                    self._state.pk_explicitly_set = True
+
+        # Mark pk as explicitly set if it was in kwargs
+        if pk_in_kwargs:
+            self._state.pk_explicitly_set = True
 
         # Now we're left with the unprocessed fields that *must* come from
         # keywords, or default.
@@ -848,9 +866,11 @@ class Model(metaclass=ModelBase):
             raise ValueError("Cannot force an update in save() with no primary key.")
         updated = False
         # Skip an UPDATE when adding an instance and primary key has a default.
+        # Only applies when the PK was not explicitly set by the user.
         if (
             not force_insert and
             self._state.adding and
+            not self._state.pk_explicitly_set and
             self._meta.pk.default and
             self._meta.pk.default is not NOT_PROVIDED
         ):
