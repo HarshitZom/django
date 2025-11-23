@@ -415,3 +415,24 @@ class ModelDefaultAutoFieldTests(SimpleTestCase):
                 app_label = 'check_framework.apps.CheckPKConfig'
 
         self.assertEqual(checks.run_checks(app_configs=apps.get_app_configs()), [])
+
+    def test_inherited_pk(self):
+        class Parent(models.Model):
+            id = models.BigAutoField(primary_key=True)
+
+        class Child(Parent):
+            pass
+
+        self.assertEqual(checks.run_checks(app_configs=self.apps.get_app_configs()), [])
+
+    def test_inherited_pk_multi_level(self):
+        class Grandparent(models.Model):
+            id = models.BigAutoField(primary_key=True)
+
+        class Parent(Grandparent):
+            pass
+
+        class Child(Parent):
+            pass
+
+        self.assertEqual(checks.run_checks(app_configs=self.apps.get_app_configs()), [])
