@@ -1211,13 +1211,22 @@ class Exists(Subquery):
 
     def as_sql(self, compiler, connection, template=None, **extra_context):
         query = self.query.exists(using=connection.alias)
-        sql, params = super().as_sql(
-            compiler,
-            connection,
-            template=template,
-            query=query,
-            **extra_context,
-        )
+        try:
+            sql, params = super().as_sql(
+                compiler,
+                connection,
+                template=template,
+                query=query,
+                **extra_context,
+            )
+        except EmptyResultSet:
+            # An empty subquery should be treated as a constant boolean value.
+            # EXISTS(empty) is always False, NOT EXISTS(empty) is always True.
+            if self.negated:
+                sql, params = '1 = 1', ()
+            else:
+                sql, params = '0 = 1', ()
+            return sql, params
         if self.negated:
             sql = 'NOT {}'.format(sql)
         return sql, params

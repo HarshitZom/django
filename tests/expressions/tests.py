@@ -1905,6 +1905,63 @@ class ExistsTests(TestCase):
         )
         self.assertNotIn('ORDER BY', captured_sql)
 
+    def test_exists_with_empty_queryset_and_other_filter(self):
+        """
+        Exists with an empty queryset and additional filters should not remove
+        the entire WHERE clause.
+        """
+        Experiment.objects.create(
+            name='test',
+            assigned=datetime.date(2020, 1, 1),
+            completed=datetime.date(2020, 1, 2),
+            estimated_time=datetime.timedelta(days=1),
+            start=datetime.datetime(2020, 1, 1),
+            end=datetime.datetime(2020, 1, 2)
+        )
+        Experiment.objects.create(
+            name='other',
+            assigned=datetime.date(2020, 1, 1),
+            completed=datetime.date(2020, 1, 2),
+            estimated_time=datetime.timedelta(days=1),
+            start=datetime.datetime(2020, 1, 1),
+            end=datetime.datetime(2020, 1, 2)
+        )
+        # Test with negated Exists on empty queryset
+        qs = Experiment.objects.filter(
+            ~Exists(Experiment.objects.none()),
+            name='test'
+        )
+        with CaptureQueriesContext(connection) as context:
+            result = list(qs)
+        # Should return the experiment with name='test'
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].name, 'test')
+        # Check that WHERE clause is present
+        captured_sql = context.captured_queries[0]['sql']
+        self.assertIn('WHERE', captured_sql)
+        # Check that the name filter is applied
+        self.assertIn('name', captured_sql.lower())
+
+    def test_exists_with_empty_queryset(self):
+        """
+        Test that Exists with an empty queryset evaluates to False
+        and NOT Exists with an empty queryset evaluates to True.
+        """
+        Experiment.objects.create(
+            name='test',
+            assigned=datetime.date(2020, 1, 1),
+            completed=datetime.date(2020, 1, 2),
+            estimated_time=datetime.timedelta(days=1),
+            start=datetime.datetime(2020, 1, 1),
+            end=datetime.datetime(2020, 1, 2)
+        )
+        # Exists(empty) should be False, so no results
+        qs_exists = Experiment.objects.filter(Exists(Experiment.objects.none()))
+        self.assertEqual(qs_exists.count(), 0)
+        # NOT Exists(empty) should be True, so all results
+        qs_not_exists = Experiment.objects.filter(~Exists(Experiment.objects.none()))
+        self.assertEqual(qs_not_exists.count(), 1)
+
 
 class FieldTransformTests(TestCase):
 
