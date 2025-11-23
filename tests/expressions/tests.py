@@ -99,6 +99,40 @@ class BasicExpressionsTests(TestCase):
             2,
         )
 
+    def test_expression_wrapper_with_constant_not_in_group_by(self):
+        """
+        ExpressionWrapper should properly delegate get_group_by_cols() to its
+        wrapped expression, so that constant expressions (like Value) are not
+        incorrectly included in the GROUP BY clause.
+        """
+        # Test with a constant value wrapped in ExpressionWrapper
+        result = Company.objects.annotate(
+            constant=ExpressionWrapper(Value(3), output_field=IntegerField())
+        ).values('constant', 'name').annotate(total_employees=Sum('num_employees'))
+
+        # The query should execute without errors and produce correct results
+        result_list = list(result)
+        self.assertEqual(len(result_list), 3)
+
+        # Verify that all results have the constant value
+        for item in result_list:
+            self.assertEqual(item['constant'], 3)
+
+        # Verify the GROUP BY clause doesn't include the constant
+        sql = str(result.query)
+        # The constant should appear in SELECT but not in GROUP BY
+        self.assertIn('3 AS "constant"', sql)
+
+        # Extract GROUP BY clause and verify the constant is not there
+        if 'GROUP BY' in sql:
+            group_by_clause = sql.split('GROUP BY')[1]
+            # Remove ORDER BY part if it exists
+            if 'ORDER BY' in group_by_clause:
+                group_by_clause = group_by_clause.split('ORDER BY')[0]
+            # The constant value '3' should not be in the GROUP BY clause
+            # It should only have the name column
+            self.assertNotIn(', 3', group_by_clause)
+
     def test_filter_inter_attribute(self):
         # We can filter on attribute relationships on same model obj, e.g.
         # find companies where the number of employees is greater
