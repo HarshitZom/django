@@ -4,6 +4,15 @@ from django.test import SimpleTestCase, override_settings
 from django.test.utils import isolate_apps
 
 
+# Custom AutoField subclasses for testing
+class MyBigAutoField(models.BigAutoField):
+    pass
+
+
+class MySmallAutoField(models.SmallAutoField):
+    pass
+
+
 @isolate_apps('model_options')
 class TestDefaultPK(SimpleTestCase):
     @override_settings(DEFAULT_AUTO_FIELD='django.db.models.NonexistentAutoField')
@@ -99,3 +108,19 @@ class TestDefaultPK(SimpleTestCase):
 
         m2m_pk = M2MModel._meta.get_field('m2m').remote_field.through._meta.pk
         self.assertIsInstance(m2m_pk, models.SmallAutoField)
+
+    @isolate_apps('model_options')
+    @override_settings(DEFAULT_AUTO_FIELD='model_options.test_default_pk.MyBigAutoField')
+    def test_custom_bigautofield_subclass_as_default(self):
+        """Test that subclasses of BigAutoField can be used as DEFAULT_AUTO_FIELD."""
+        class Model(models.Model):
+            pass
+        self.assertIsInstance(Model._meta.pk, MyBigAutoField)
+
+    @isolate_apps('model_options')
+    @override_settings(DEFAULT_AUTO_FIELD='model_options.test_default_pk.MySmallAutoField')
+    def test_custom_smallautofield_subclass_as_default(self):
+        """Test that subclasses of SmallAutoField can be used as DEFAULT_AUTO_FIELD."""
+        class Model(models.Model):
+            pass
+        self.assertIsInstance(Model._meta.pk, MySmallAutoField)

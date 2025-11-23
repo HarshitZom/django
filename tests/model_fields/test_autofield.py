@@ -33,3 +33,19 @@ class AutoFieldInheritanceTests(SimpleTestCase):
         for field in (models.BigAutoField, models.SmallAutoField):
             with self.subTest(field.__name__):
                 self.assertTrue(issubclass(field, models.AutoField))
+
+    def test_subclasses_of_bigautofield_and_smallautofield(self):
+        """Test that subclasses of BigAutoField and SmallAutoField are recognized as AutoField subclasses."""
+        class MyBigAutoField(models.BigAutoField):
+            pass
+
+        class MySmallAutoField(models.SmallAutoField):
+            pass
+
+        # Test issubclass check
+        self.assertTrue(issubclass(MyBigAutoField, models.AutoField))
+        self.assertTrue(issubclass(MySmallAutoField, models.AutoField))
+
+        # Test isinstance check
+        self.assertIsInstance(MyBigAutoField(), models.AutoField)
+        self.assertIsInstance(MySmallAutoField(), models.AutoField)
