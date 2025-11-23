@@ -644,8 +644,18 @@ def create_generic_related_manager(superclass, rel):
             # instances' PK in order to match up instances:
             object_id_converter = instances[0]._meta.pk.to_python
             content_type_id_field_name = "%s_id" % self.content_type_field_name
+
+            # If queryset has been sliced, preserve the slice to apply after filtering.
+            # This allows prefetching to work with sliced querysets.
+            low_mark, high_mark = queryset.query.low_mark, queryset.query.high_mark
+            if queryset.query.is_sliced:
+                queryset.query.clear_limits()
+            queryset = queryset.filter(query)
+            # Reapply the slice after filtering
+            if low_mark or high_mark:
+                queryset.query.low_mark, queryset.query.high_mark = low_mark, high_mark
             return (
-                queryset.filter(query),
+                queryset,
                 lambda relobj: (
                     object_id_converter(getattr(relobj, self.object_id_field_name)),
                     getattr(relobj, content_type_id_field_name),

@@ -401,6 +401,57 @@ class PrefetchRelatedTests(TestDataMixin, TestCase):
         with self.assertWarnsMessage(RemovedInDjango50Warning, msg):
             Book.objects.prefetch_related("authors").iterator()
 
+    def test_prefetch_related_with_sliced_queryset(self):
+        """
+        Prefetch objects with sliced querysets should work properly.
+        """
+        # Create more books to have enough data for slicing
+        book5 = Book.objects.create(title="Pride and Prejudice")
+        book6 = Book.objects.create(title="Emma")
+        book5.authors.add(self.author4)
+        book6.authors.add(self.author4)
+
+        # Test sliced queryset with ManyToMany reverse relation
+        authors = list(
+            Author.objects.prefetch_related(
+                Prefetch(
+                    'books',
+                    queryset=Book.objects.all()[:2],
+                    to_attr='example_books',
+                )
+            )
+        )
+        # Should not raise "Cannot filter a query once a slice has been taken"
+        self.assertEqual(len(authors), 4)
+        # Verify that each author has at most 2 books prefetched
+        for author in authors:
+            self.assertLessEqual(len(author.example_books), 2)
+
+        # Test sliced queryset with ManyToMany forward relation
+        books = list(
+            Book.objects.prefetch_related(
+                Prefetch(
+                    'authors',
+                    queryset=Author.objects.all()[:2],
+                    to_attr='example_authors',
+                )
+            )
+        )
+        self.assertEqual(len(books), 6)
+        for book in books:
+            self.assertLessEqual(len(book.example_authors), 2)
+
+        # Test sliced queryset with ForeignKey forward
+        authors_with_book = list(
+            Author.objects.prefetch_related(
+                Prefetch(
+                    'first_book',
+                    queryset=Book.objects.all()[:3],
+                )
+            )
+        )
+        self.assertEqual(len(authors_with_book), 4)
+
 
 class RawQuerySetTests(TestDataMixin, TestCase):
     def test_basic(self):
