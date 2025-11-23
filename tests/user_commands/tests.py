@@ -452,3 +452,38 @@ class DeprecationTests(SimpleTestCase):
         with mock.patch('django.core.management.base.BaseCommand.check') as mocked_check:
             management.call_command(command)
         self.assertIs(mocked_check.called, False)
+
+    def test_output_wrapper_flush(self):
+        """
+        OutputWrapper should correctly delegate flush() to the underlying stream.
+        """
+        from django.core.management.base import OutputWrapper
+
+        # Test with a mock stream that tracks flush calls
+        class FlushTrackingStream(StringIO):
+            def __init__(self):
+                super().__init__()
+                self.flush_count = 0
+
+            def flush(self):
+                self.flush_count += 1
+                super().flush()
+
+        stream = FlushTrackingStream()
+        wrapper = OutputWrapper(stream)
+
+        # Write something without a newline
+        wrapper.write("test", ending="")
+
+        # Verify flush hasn't been called yet
+        self.assertEqual(stream.flush_count, 0)
+
+        # Call flush on the wrapper
+        wrapper.flush()
+
+        # Verify flush was called on the underlying stream
+        self.assertEqual(stream.flush_count, 1)
+
+        # Call flush again
+        wrapper.flush()
+        self.assertEqual(stream.flush_count, 2)

@@ -930,6 +930,36 @@ class MigrateTests(MigrationTestBase):
             call_command('migrate', 'migrated_app', 'zero', verbosity=0)
             call_command('migrate', 'migrated_unapplied_app', 'zero', verbosity=0)
 
+    @override_settings(MIGRATION_MODULES={'migrations': 'migrations.test_migrations'})
+    def test_migrate_flush_called(self):
+        """
+        Test that flush() is properly called during migration progress.
+        """
+        # Create a custom stream to track flush calls
+        class FlushTrackingStream(io.StringIO):
+            def __init__(self):
+                super().__init__()
+                self.flush_count = 0
+
+            def flush(self):
+                self.flush_count += 1
+                super().flush()
+
+        stdout = FlushTrackingStream()
+        # Run the migrations with verbosity=1 which triggers flush()
+        call_command('migrate', 'migrations', '0001', verbosity=1, stdout=stdout, no_color=True)
+
+        # Verify flush was called during the migration
+        # (migration_progress_callback calls flush after writing "Applying...")
+        self.assertGreater(stdout.flush_count, 0, 'flush() should be called during migration progress')
+
+        # Verify the output contains expected content
+        output = stdout.getvalue()
+        self.assertIn('Applying migrations.0001_initial', output)
+
+        # Cleanup
+        call_command('migrate', 'migrations', 'zero', verbosity=0)
+
 
 class MakeMigrationsTests(MigrationTestBase):
     """
