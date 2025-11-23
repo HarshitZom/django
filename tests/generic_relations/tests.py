@@ -7,8 +7,8 @@ from django.test import SimpleTestCase, TestCase
 from .models import (
     AllowsNullGFK, Animal, Carrot, Comparison, ConcreteRelatedModel,
     ForConcreteModelModel, ForProxyModelModel, Gecko, ManualPK, Mineral,
-    ProxyRelatedModel, Rock, TaggedItem, ValuableRock, ValuableTaggedItem,
-    Vegetable,
+    ProxyRelatedModel, Rock, TaggedItem, UUIDModel, UUIDTaggedItem,
+    ValuableRock, ValuableTaggedItem, Vegetable,
 )
 
 
@@ -627,3 +627,74 @@ class TestInitWithNoneArgument(SimpleTestCase):
         # TaggedItem requires a content_type but initializing with None should
         # be allowed.
         TaggedItem(content_object=None)
+
+
+class UUIDGFKTests(TestCase):
+    """
+    Test that prefetch_related works correctly with GenericForeignKey
+    when the related model uses a UUID primary key.
+    """
+
+    def test_prefetch_related_with_uuid_pk(self):
+        """
+        Test that prefetch_related correctly resolves GenericForeignKey
+        relationships to models with UUID primary keys.
+        """
+        # Create UUID models
+        uuid_obj1 = UUIDModel.objects.create(name='UUID Object 1')
+        uuid_obj2 = UUIDModel.objects.create(name='UUID Object 2')
+
+        # Create tags pointing to UUID models
+        tag1 = UUIDTaggedItem.objects.create(
+            tag='tag1',
+            content_object=uuid_obj1
+        )
+        tag2 = UUIDTaggedItem.objects.create(
+            tag='tag2',
+            content_object=uuid_obj2
+        )
+
+        # Test prefetch_related
+        tags = UUIDTaggedItem.objects.all().prefetch_related('content_object')
+
+        # Access content_object - should not be None
+        self.assertEqual(tags[0].content_object, uuid_obj1)
+        self.assertEqual(tags[1].content_object, uuid_obj2)
+
+        # Verify the content_object is correctly retrieved
+        self.assertEqual(tags[0].content_object.name, 'UUID Object 1')
+        self.assertEqual(tags[1].content_object.name, 'UUID Object 2')
+
+    def test_prefetch_related_uuid_without_prefetch(self):
+        """
+        Test that GFK to UUID models works correctly even without prefetch_related.
+        """
+        uuid_obj = UUIDModel.objects.create(name='Test Object')
+        tag = UUIDTaggedItem.objects.create(tag='test', content_object=uuid_obj)
+
+        # Retrieve without prefetch_related
+        tag_retrieved = UUIDTaggedItem.objects.get(pk=tag.pk)
+        self.assertEqual(tag_retrieved.content_object, uuid_obj)
+        self.assertEqual(tag_retrieved.content_object.name, 'Test Object')
+
+    def test_prefetch_related_mixed_uuid_and_integer_pk(self):
+        """
+        Test prefetch_related with GFK pointing to both UUID and integer PK models.
+        """
+        # Create a UUID model
+        uuid_obj = UUIDModel.objects.create(name='UUID Object')
+
+        # Create an Animal (integer PK)
+        animal = Animal.objects.create(common_name='Cat', latin_name='Felis catus')
+
+        # Create tags for both
+        uuid_tag = UUIDTaggedItem.objects.create(tag='uuid-tag', content_object=uuid_obj)
+        animal_tag = UUIDTaggedItem.objects.create(tag='animal-tag', content_object=animal)
+
+        # Prefetch all tags
+        tags = UUIDTaggedItem.objects.all().prefetch_related('content_object')
+
+        # Verify both are correctly resolved
+        tag_dict = {tag.tag: tag for tag in tags}
+        self.assertEqual(tag_dict['uuid-tag'].content_object, uuid_obj)
+        self.assertEqual(tag_dict['animal-tag'].content_object, animal)
