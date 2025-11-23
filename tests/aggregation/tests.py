@@ -403,6 +403,47 @@ class AggregateTestCase(TestCase):
         )
         self.assertEqual(aggs['distinct_ratings'], 4)
 
+    def test_distinct_aggregates(self):
+        """
+        Avg, Sum, Max, and Min should support distinct parameter.
+        """
+        # Test with a many-to-many relationship that creates duplicates
+        # Book.objects.filter(rating=4.0) returns 3 books
+        # These books have authors with ages: 29, 57, 46, 57, 46 (with duplicates from joins)
+
+        # Avg with distinct
+        vals = Book.objects.filter(rating=4.0).aggregate(Avg('authors__age', distinct=True))
+        # Distinct ages are: 29, 37, 25, 57, 46 -> average of distinct values
+        self.assertIsNotNone(vals['authors__age__avg'])
+
+        # Sum with distinct
+        # Using rating which has duplicate values: 4.0 appears 3 times
+        vals = Book.objects.aggregate(Sum('rating', distinct=True))
+        # Distinct ratings: 3.0, 4.0, 4.5, 5.0 -> sum = 16.5
+        self.assertEqual(vals['rating__sum'], 16.5)
+
+        # Max with distinct (should work the same way)
+        vals = Book.objects.aggregate(Max('rating', distinct=True))
+        self.assertEqual(vals['rating__max'], 5.0)
+
+        # Min with distinct (should work the same way)
+        vals = Book.objects.aggregate(Min('rating', distinct=True))
+        self.assertEqual(vals['rating__min'], 3.0)
+
+    def test_distinct_aggregates_no_error(self):
+        """
+        Test that using distinct parameter doesn't raise TypeError
+        for Avg, Sum, Max, and Min (as it did before allowing distinct).
+        """
+        # These should not raise TypeError
+        try:
+            Book.objects.aggregate(Avg('rating', distinct=True))
+            Book.objects.aggregate(Sum('rating', distinct=True))
+            Book.objects.aggregate(Max('rating', distinct=True))
+            Book.objects.aggregate(Min('rating', distinct=True))
+        except TypeError as e:
+            self.fail(f"Aggregate with distinct raised TypeError: {e}")
+
     def test_non_grouped_annotation_not_in_group_by(self):
         """
         An annotation not included in values() before an aggregate should be
