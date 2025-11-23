@@ -655,6 +655,34 @@ class ChangeListTests(TestCase):
         cl = m.get_changelist_instance(request)
         self.assertCountEqual(cl.queryset, [abcd])
 
+    def test_no_unnecessary_joins_in_multiword_search(self):
+        """
+        Searching with multiple words shouldn't generate unnecessary JOINs
+        for related fields. Regression test for #15819.
+        """
+        band = Group.objects.create(name='The Hype')
+        Concert.objects.create(name='Woodstock Music Festival', group=band)
+
+        m = ConcertAdmin(Concert, custom_site)
+        m.search_fields = ['name', 'group__name']
+
+        # Single word search - should have one JOIN
+        request = self.factory.get('/concert/', data={SEARCH_VAR: 'Woodstock'})
+        request.user = self.superuser
+        cl = m.get_changelist_instance(request)
+        query_str = str(cl.queryset.query)
+        single_word_join_count = query_str.upper().count(' JOIN ')
+
+        # Multiple word search - should have the same number of JOINs
+        request = self.factory.get('/concert/', data={SEARCH_VAR: 'Woodstock Music Festival'})
+        request.user = self.superuser
+        cl = m.get_changelist_instance(request)
+        query_str = str(cl.queryset.query)
+        multi_word_join_count = query_str.upper().count(' JOIN ')
+
+        self.assertEqual(single_word_join_count, multi_word_join_count)
+        self.assertEqual(cl.queryset.count(), 1)
+
     def test_no_exists_for_m2m_in_list_filter_without_params(self):
         """
         If a ManyToManyField is in list_filter but isn't in any lookup params,
