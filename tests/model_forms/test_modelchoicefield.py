@@ -353,3 +353,77 @@ class ModelChoiceFieldTests(TestCase):
         )
         with self.assertNumQueries(2):
             template.render(Context({'form': CategoriesForm()}))
+
+    def test_radioselect_required_blank_false(self):
+        """
+        When using RadioSelect widget with a required ModelChoiceField
+        (blank=False on the model), the blank option should not be included
+        because RadioSelect has a natural unfilled state, unlike Select widgets.
+        """
+        # Create form with RadioSelect widget for required field
+        from django.forms import RadioSelect
+
+        class RequiredForm(forms.Form):
+            category = forms.ModelChoiceField(
+                queryset=Category.objects.all(),
+                widget=RadioSelect,
+                required=True,
+            )
+
+        form = RequiredForm()
+        # Field should not have empty_label for RadioSelect when required
+        self.assertIsNone(form.fields['category'].empty_label)
+
+        # Check that HTML doesn't contain blank option
+        html = str(form['category'])
+        self.assertNotIn('value=""', html)
+
+        # Should have exactly as many radio buttons as there are categories
+        import re
+        radio_count = len(re.findall(r'type="radio"', html))
+        self.assertEqual(radio_count, Category.objects.count())
+
+    def test_radioselect_not_required(self):
+        """
+        When using RadioSelect widget with an optional ModelChoiceField
+        (blank=True), the blank option should be included.
+        """
+        from django.forms import RadioSelect
+
+        class OptionalForm(forms.Form):
+            category = forms.ModelChoiceField(
+                queryset=Category.objects.all(),
+                widget=RadioSelect,
+                required=False,
+            )
+
+        form = OptionalForm()
+        # Field should have empty_label for RadioSelect when not required
+        self.assertEqual(form.fields['category'].empty_label, '---------')
+
+        # Check that HTML contains blank option
+        html = str(form['category'])
+        self.assertIn('value=""', html)
+
+        # Should have one more radio button than categories (for blank option)
+        import re
+        radio_count = len(re.findall(r'type="radio"', html))
+        self.assertEqual(radio_count, Category.objects.count() + 1)
+
+    def test_checkboxselectmultiple_required_blank_false(self):
+        """
+        CheckboxSelectMultiple should also not show blank option when required,
+        similar to RadioSelect.
+        """
+        from django.forms import CheckboxSelectMultiple
+
+        class RequiredForm(forms.Form):
+            categories = forms.ModelMultipleChoiceField(
+                queryset=Category.objects.all(),
+                widget=CheckboxSelectMultiple,
+                required=True,
+            )
+
+        form = RequiredForm()
+        # Field should not have empty_label for CheckboxSelectMultiple
+        self.assertIsNone(form.fields['categories'].empty_label)
