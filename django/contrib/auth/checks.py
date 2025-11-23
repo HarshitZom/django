@@ -53,28 +53,41 @@ def check_user_model(app_configs=None, **kwargs):
 
     # Check that the username field is unique
     if not cls._meta.get_field(cls.USERNAME_FIELD).unique:
-        if (settings.AUTHENTICATION_BACKENDS ==
-                ['django.contrib.auth.backends.ModelBackend']):
-            errors.append(
-                checks.Error(
-                    "'%s.%s' must be unique because it is named as the 'USERNAME_FIELD'." % (
-                        cls._meta.object_name, cls.USERNAME_FIELD
-                    ),
-                    obj=cls,
-                    id='auth.E003',
+        # Check if USERNAME_FIELD is in a UniqueConstraint with no condition
+        is_unique_in_constraint = False
+        for constraint in cls._meta.constraints:
+            if (
+                hasattr(constraint, 'fields') and
+                len(constraint.fields) == 1 and
+                constraint.fields[0] == cls.USERNAME_FIELD and
+                not getattr(constraint, 'condition', None)
+            ):
+                is_unique_in_constraint = True
+                break
+
+        if not is_unique_in_constraint:
+            if (settings.AUTHENTICATION_BACKENDS ==
+                    ['django.contrib.auth.backends.ModelBackend']):
+                errors.append(
+                    checks.Error(
+                        "'%s.%s' must be unique because it is named as the 'USERNAME_FIELD'." % (
+                            cls._meta.object_name, cls.USERNAME_FIELD
+                        ),
+                        obj=cls,
+                        id='auth.E003',
+                    )
                 )
-            )
-        else:
-            errors.append(
-                checks.Warning(
-                    "'%s.%s' is named as the 'USERNAME_FIELD', but it is not unique." % (
-                        cls._meta.object_name, cls.USERNAME_FIELD
-                    ),
-                    hint='Ensure that your authentication backend(s) can handle non-unique usernames.',
-                    obj=cls,
-                    id='auth.W004',
+            else:
+                errors.append(
+                    checks.Warning(
+                        "'%s.%s' is named as the 'USERNAME_FIELD', but it is not unique." % (
+                            cls._meta.object_name, cls.USERNAME_FIELD
+                        ),
+                        hint='Ensure that your authentication backend(s) can handle non-unique usernames.',
+                        obj=cls,
+                        id='auth.W004',
+                    )
                 )
-            )
 
     if isinstance(cls().is_anonymous, MethodType):
         errors.append(

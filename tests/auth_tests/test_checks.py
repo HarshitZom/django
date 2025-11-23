@@ -85,6 +85,83 @@ class UserModelChecksTests(SimpleTestCase):
                 ),
             ])
 
+    @override_settings(AUTH_USER_MODEL='auth_tests.CustomUserWithUniqueConstraint')
+    def test_username_with_unique_constraint(self):
+        """
+        A USERNAME_FIELD with a UniqueConstraint should not raise auth.E003.
+        """
+        class CustomUserWithUniqueConstraint(AbstractBaseUser):
+            username = models.CharField(max_length=30)
+            USERNAME_FIELD = 'username'
+
+            class Meta:
+                constraints = [
+                    models.UniqueConstraint(fields=['username'], name='username_unique'),
+                ]
+
+        errors = checks.run_checks(app_configs=self.apps.get_app_configs())
+        self.assertEqual(errors, [])
+
+    @override_settings(AUTH_USER_MODEL='auth_tests.CustomUserWithConditionalUniqueConstraint')
+    def test_username_with_conditional_unique_constraint(self):
+        """
+        A USERNAME_FIELD with a conditional UniqueConstraint should still
+        raise auth.E003 because the uniqueness is not guaranteed.
+        """
+        class CustomUserWithConditionalUniqueConstraint(AbstractBaseUser):
+            username = models.CharField(max_length=30)
+            is_active = models.BooleanField(default=True)
+            USERNAME_FIELD = 'username'
+
+            class Meta:
+                constraints = [
+                    models.UniqueConstraint(
+                        fields=['username'],
+                        name='username_unique',
+                        condition=models.Q(is_active=True),
+                    ),
+                ]
+
+        errors = checks.run_checks(app_configs=self.apps.get_app_configs())
+        self.assertEqual(errors, [
+            checks.Error(
+                "'CustomUserWithConditionalUniqueConstraint.username' must be "
+                "unique because it is named as the 'USERNAME_FIELD'.",
+                obj=CustomUserWithConditionalUniqueConstraint,
+                id='auth.E003',
+            ),
+        ])
+
+    @override_settings(AUTH_USER_MODEL='auth_tests.CustomUserWithCompositeUniqueConstraint')
+    def test_username_with_composite_unique_constraint(self):
+        """
+        A USERNAME_FIELD that is part of a composite UniqueConstraint
+        (with other fields) should still raise auth.E003 because the field
+        itself is not guaranteed to be unique.
+        """
+        class CustomUserWithCompositeUniqueConstraint(AbstractBaseUser):
+            username = models.CharField(max_length=30)
+            tenant = models.CharField(max_length=30)
+            USERNAME_FIELD = 'username'
+
+            class Meta:
+                constraints = [
+                    models.UniqueConstraint(
+                        fields=['username', 'tenant'],
+                        name='username_tenant_unique',
+                    ),
+                ]
+
+        errors = checks.run_checks(app_configs=self.apps.get_app_configs())
+        self.assertEqual(errors, [
+            checks.Error(
+                "'CustomUserWithCompositeUniqueConstraint.username' must be "
+                "unique because it is named as the 'USERNAME_FIELD'.",
+                obj=CustomUserWithCompositeUniqueConstraint,
+                id='auth.E003',
+            ),
+        ])
+
     @override_settings(AUTH_USER_MODEL='auth_tests.BadUser')
     def test_is_anonymous_authenticated_methods(self):
         """
