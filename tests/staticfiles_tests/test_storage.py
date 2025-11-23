@@ -581,6 +581,26 @@ class TestStaticFilePermissions(CollectionTestCase):
                 self.assertEqual(dir_mode, 0o740)
 
 
+@override_settings(STATICFILES_STORAGE='staticfiles_tests.storage.NoPostProcessStorage')
+class TestCollectionNoPostProcessPasses(CollectionTestCase):
+    """
+    Test that max_post_process_passes = 0 doesn't crash with UnboundLocalError.
+    """
+    hashed_file_path = hashed_file_path
+
+    def setUp(self):
+        storage.staticfiles_storage.hashed_files.clear()
+        super().setUp()
+
+    def test_no_post_process_passes(self):
+        """
+        With max_post_process_passes = 0, post_process should still work
+        and not raise UnboundLocalError.
+        """
+        # Verify that collectstatic doesn't crash
+        self.assertStaticRenders("test/file.txt", "/static/test/file.dad0999e4f8f.txt")
+
+
 @override_settings(
     STATICFILES_STORAGE='django.contrib.staticfiles.storage.ManifestStaticFilesStorage',
 )

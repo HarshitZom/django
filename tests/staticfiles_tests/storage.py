@@ -97,3 +97,11 @@ class ExtraPatternsStorage(ManifestStaticFilesStorage):
 class NoneHashStorage(ManifestStaticFilesStorage):
     def file_hash(self, name, content=None):
         return None
+
+
+class NoPostProcessStorage(ManifestStaticFilesStorage):
+    """
+    A storage class with max_post_process_passes = 0 to test that
+    post_process doesn't crash with UnboundLocalError.
+    """
+    max_post_process_passes = 0
