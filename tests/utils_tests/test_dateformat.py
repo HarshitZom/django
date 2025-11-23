@@ -165,3 +165,14 @@ class DateFormatTests(SimpleTestCase):
                 dateformat.format(dt, 'r'),
                 'Sun, 08 Jul 1979 22:00:00 +0100',
             )
+
+    def test_year_before_1000(self):
+        tests = [
+            (datetime(476, 9, 8, 5, 0), '76'),
+            (datetime(42, 4, 2, 4, 2), '42'),
+            (datetime(4, 9, 11, 5, 0), '04'),
+            (datetime(123, 4, 5, 6, 7), '23'),
+        ]
+        for dt, expected in tests:
+            with self.subTest(year=dt.year):
+                self.assertEqual(dateformat.format(dt, 'y'), expected)
