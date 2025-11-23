@@ -44,6 +44,27 @@ class TestUtils(AdminDocsSimpleTestCase):
         )
         self.assertEqual(trim_docstring_output, trimmed_docstring)
 
+    def test_trim_docstring_first_line_not_empty(self):
+        """Test docstrings where the first line contains text."""
+        # Test docstring with text on first line
+        docstring = """test tests something.
+        More details here.
+        """
+        expected = "test tests something.\nMore details here."
+        self.assertEqual(trim_docstring(docstring), expected)
+
+        # Test single line docstring
+        single_line = """Single line docstring."""
+        self.assertEqual(trim_docstring(single_line), "Single line docstring.")
+
+        # Test docstring with indented content after first line
+        indented_docstring = """First line here.
+            Indented line.
+            Another indented line.
+        """
+        expected_indented = "First line here.\nIndented line.\nAnother indented line."
+        self.assertEqual(trim_docstring(indented_docstring), expected_indented)
+
     def test_parse_docstring(self):
         title, description, metadata = parse_docstring(self.docstring)
         docstring_title = (
@@ -118,3 +139,19 @@ class TestUtils(AdminDocsSimpleTestCase):
         markup = '<p>reST, <cite>interpreted text</cite>, default role.</p>\n'
         parts = docutils.core.publish_parts(source=source, writer_name="html4css1")
         self.assertEqual(parts['fragment'], markup)
+
+    def test_parse_rst_with_docstring_no_initial_header(self):
+        """
+        Test that parse_rst() correctly handles docstrings where the first
+        line is not empty. Regression test for the issue where such docstrings
+        caused "Error in 'default-role' directive: no content permitted."
+        """
+        # Docstring with text on first line (common Python style)
+        docstring = """Function summary here.
+
+        Detailed description.
+        """
+        title, body, metadata = parse_docstring(docstring)
+        # This should not raise an error about default-role directive
+        result = parse_rst(title, 'view', 'test_view')
+        self.assertIn('Function summary here', result)
