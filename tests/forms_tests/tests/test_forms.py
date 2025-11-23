@@ -2114,13 +2114,17 @@ Password: <input type="password" name="password" required></li>
 
     def test_datetime_clean_initial_callable_disabled(self):
         now = datetime.datetime(2006, 10, 25, 14, 30, 45, 123456)
+        now_no_ms = now.replace(microsecond=0)
 
         class DateTimeForm(forms.Form):
             dt = DateTimeField(initial=lambda: now, disabled=True)
 
         form = DateTimeForm({})
         self.assertEqual(form.errors, {})
-        self.assertEqual(form.cleaned_data, {'dt': now})
+        # The cleaned_data value should match bf.initial (microseconds removed
+        # because DateTimeInput doesn't support them).
+        self.assertEqual(form.cleaned_data, {'dt': now_no_ms})
+        self.assertEqual(form['dt'].initial, now_no_ms)
 
     def test_datetime_changed_data_callable_with_microseconds(self):
         class DateTimeForm(forms.Form):
