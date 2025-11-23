@@ -1423,7 +1423,16 @@ class SQLDeleteCompiler(SQLCompiler):
         Create the SQL for this query. Return the SQL string and list of
         parameters.
         """
+        # Avoid using a subquery when possible. A subquery is only needed when
+        # there are joins (not single_alias) and there are WHERE conditions that
+        # reference those joins. For simple deletes without WHERE or with single
+        # table WHERE conditions, we can use a simple DELETE statement.
         if self.single_alias:
+            return self._as_sql(self.query)
+        # If there's no WHERE clause, we can use a simple DELETE without subquery
+        if not self.query.where:
+            # Ensure alias is initialized
+            self.query.get_initial_alias()
             return self._as_sql(self.query)
         innerq = self.query.clone()
         innerq.__class__ = Query

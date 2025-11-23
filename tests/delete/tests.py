@@ -703,3 +703,33 @@ class FastDeleteTests(TestCase):
         referer = Referrer.objects.create(origin=origin, unique_field=42)
         with self.assertNumQueries(2):
             referer.delete()
+
+    def test_delete_all_without_subquery(self):
+        """
+        Regression test for performance issue where Model.objects.all().delete()
+        was generating DELETE with unnecessary subquery:
+
+        Before fix: DELETE FROM table WHERE id IN (SELECT id FROM table)
+        After fix:  DELETE FROM table
+
+        The subquery causes performance issues and breaks LOCK TABLES in MySQL.
+        """
+        User.objects.bulk_create(User() for i in range(10))
+
+        # Get the SQL that will be executed
+        from django.db.models.sql import DeleteQuery
+        qs = User.objects.all()
+        query = qs.query.clone()
+        query.__class__ = DeleteQuery
+        compiler = query.get_compiler(using='default')
+        sql, params = compiler.as_sql()
+
+        # The SQL should not contain a subquery (no SELECT in WHERE clause)
+        self.assertNotIn('SELECT', sql.upper())
+        # Should be a simple DELETE FROM statement
+        self.assertIn('DELETE FROM', sql.upper())
+
+        # Verify it still works correctly
+        count, _ = User.objects.all().delete()
+        self.assertEqual(count, 10)
+        self.assertEqual(User.objects.count(), 0)
