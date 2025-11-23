@@ -2454,3 +2454,52 @@ class AutodetectorTests(TestCase):
         self.assertNumberMigrations(changes, 'app', 1)
         self.assertOperationTypes(changes, 'app', 0, ['DeleteModel'])
         self.assertOperationAttributes(changes, 'app', 0, 0, name='Dog')
+
+    def test_create_model_with_field_removed_from_base_model(self):
+        """
+        Tests that when creating a model subclass and moving a field from
+        the base model to it, the RemoveField operation on the base model
+        should be ordered before the CreateModel operation to avoid
+        FieldError about field clash.
+        """
+        before = [
+            ModelState('app', 'Readable', [
+                ("id", models.AutoField(primary_key=True)),
+                ("title", models.CharField(max_length=200)),
+            ])
+        ]
+        after = [
+            ModelState('app', 'Readable', [
+                ("id", models.AutoField(primary_key=True)),
+            ]),
+            ModelState('app', 'Book', [
+                ("title", models.CharField(max_length=200)),
+            ], bases=('app.Readable',))
+        ]
+        changes = self.get_changes(before, after)
+        self.assertNumberMigrations(changes, 'app', 1)
+        self.assertOperationTypes(changes, 'app', 0, ['RemoveField', 'CreateModel'])
+        self.assertOperationAttributes(changes, 'app', 0, 0, name='title', model_name='readable')
+        self.assertOperationAttributes(changes, 'app', 0, 1, name='Book')
+
+    def test_create_model_inheritance_no_field_clash(self):
+        """
+        Tests that creating both parent and child models with no field name
+        conflicts works as expected (no RemoveField needed).
+        """
+        before = []
+        after = [
+            ModelState('app', 'Readable', [
+                ("id", models.AutoField(primary_key=True)),
+            ]),
+            ModelState('app', 'Book', [
+                ("title", models.CharField(max_length=200)),
+            ], bases=('app.Readable',))
+        ]
+        changes = self.get_changes(before, after)
+        self.assertNumberMigrations(changes, 'app', 1)
+        # Should create parent first, then child
+        self.assertOperationTypes(changes, 'app', 0, ['CreateModel', 'CreateModel'])
+        # Verify parent is created first
+        self.assertOperationAttributes(changes, 'app', 0, 0, name='Readable')
+        self.assertOperationAttributes(changes, 'app', 0, 1, name='Book')
