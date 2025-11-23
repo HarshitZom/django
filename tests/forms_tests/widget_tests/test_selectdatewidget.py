@@ -745,3 +745,25 @@ class SelectDateWidgetTest(WidgetTest):
             "</select></fieldset></div>",
             form.render(),
         )
+
+    def test_value_from_datadict_with_overflow(self):
+        """
+        Test that extremely large integers don't cause an OverflowError crash.
+        When values exceed sys.maxsize, they should be handled gracefully
+        and returned as pseudo-ISO date strings.
+        """
+        # Test with year value that would cause OverflowError
+        tests = [
+            (("1234567821345678", "1", "1"), "1234567821345678-1-1"),
+            (("9" * 50, "12", "31"), ("9" * 50) + "-12-31"),
+            (("2020", "999999999999999", "1"), "2020-999999999999999-1"),
+            (("2020", "1", "999999999999999"), "2020-1-999999999999999"),
+        ]
+        for values, expected in tests:
+            with self.subTest(values=values):
+                data = {}
+                for field_name, value in zip(("year", "month", "day"), values):
+                    data["field_%s" % field_name] = value
+                self.assertEqual(
+                    self.widget.value_from_datadict(data, {}, "field"), expected
+                )
