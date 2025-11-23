@@ -29,7 +29,8 @@ class BulkUpdateNoteTests(TestCase):
         for note in self.notes:
             note.note = 'test-%s' % note.id
         with self.assertNumQueries(1):
-            Note.objects.bulk_update(self.notes, ['note'])
+            rows_updated = Note.objects.bulk_update(self.notes, ['note'])
+        self.assertEqual(rows_updated, len(self.notes))
         self.assertCountEqual(
             Note.objects.values_list('note', flat=True),
             [cat.note for cat in self.notes]
@@ -125,7 +126,8 @@ class BulkUpdateTests(TestCase):
 
     def test_empty_objects(self):
         with self.assertNumQueries(0):
-            Note.objects.bulk_update([], ['note'])
+            rows_updated = Note.objects.bulk_update([], ['note'])
+        self.assertEqual(rows_updated, 0)
 
     def test_large_batch(self):
         Note.objects.bulk_create([
@@ -240,3 +242,33 @@ class BulkUpdateTests(TestCase):
             obj.json_field = {'c': obj.json_field['a'] + 1}
         JSONFieldNullable.objects.bulk_update(objs, ['json_field'])
         self.assertCountEqual(JSONFieldNullable.objects.filter(json_field__has_key='c'), objs)
+
+    def test_return_value(self):
+        """Test that bulk_update() returns the number of rows matched."""
+        # Create some notes
+        notes = [Note.objects.create(note=str(i), misc=str(i)) for i in range(5)]
+
+        # Update all notes
+        for note in notes:
+            note.note = 'updated-%s' % note.id
+        rows = Note.objects.bulk_update(notes, ['note'])
+        self.assertEqual(rows, 5)
+
+        # Update with batch_size
+        for note in notes:
+            note.misc = 'batch-%s' % note.id
+        rows = Note.objects.bulk_update(notes, ['misc'], batch_size=2)
+        self.assertEqual(rows, 5)
+
+        # Empty list returns 0
+        rows = Note.objects.bulk_update([], ['note'])
+        self.assertEqual(rows, 0)
+
+    def test_return_value_multiple_batches(self):
+        """Test return value when updates span multiple batches."""
+        notes = [Note.objects.create(note=str(i), misc=str(i)) for i in range(10)]
+        for note in notes:
+            note.note = 'batch-test-%s' % note.id
+        # Use batch_size to force multiple batches
+        rows = Note.objects.bulk_update(notes, ['note'], batch_size=3)
+        self.assertEqual(rows, 10)
