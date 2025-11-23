@@ -1,9 +1,10 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import chain
 from operator import attrgetter
 
 from django.db import IntegrityError, connections, transaction
 from django.db.models import signals, sql
+from django.db.models.query_utils import Q
 
 
 class ProtectedError(IntegrityError):
@@ -309,10 +310,30 @@ class Collector:
                         sender=model, instance=obj, using=self.using
                     )
 
-            # fast deletes
+            # Group fast deletes by model to combine queries
+            fast_delete_groups = defaultdict(list)
             for qs in self.fast_deletes:
-                count = qs._raw_delete(using=self.using)
-                deleted_counter[qs.model._meta.label] += count
+                # Store the queryset's model and its query conditions
+                fast_delete_groups[qs.model].append(qs)
+
+            # Execute combined fast deletes
+            for model, querysets in fast_delete_groups.items():
+                if len(querysets) == 1:
+                    # Single queryset, execute as before
+                    count = querysets[0]._raw_delete(using=self.using)
+                    deleted_counter[model._meta.label] += count
+                else:
+                    # Multiple querysets for the same model, combine with OR
+                    # Create a new queryset with combined conditions
+                    combined_qs = model._base_manager.using(self.using).none()
+
+                    # Build the combined query by ORing the WHERE clauses
+                    for qs in querysets:
+                        # Clone the queryset to get its query
+                        combined_qs = combined_qs | qs
+
+                    count = combined_qs._raw_delete(using=self.using)
+                    deleted_counter[model._meta.label] += count
 
             # update fields
             for model, instances_for_fieldvalues in self.field_updates.items():
