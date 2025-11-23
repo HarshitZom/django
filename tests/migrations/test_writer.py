@@ -739,6 +739,69 @@ class WriterTests(SimpleTestCase):
         """An unbound method used within a class body can be serialized."""
         self.serialize_round_trip(TestModel1.thing)
 
+    def test_serialize_nested_class_method(self):
+        """
+        Test serialization of class methods from nested classes.
+        Regression test for #XXXXX - nested class methods should use
+        the full qualified name including parent classes.
+        """
+        class OuterModel:
+            class InnerChoices(models.TextChoices):
+                A = "A", "A value"
+                B = "B", "B value"
+
+                @classmethod
+                def get_default(cls):
+                    return [cls.A]
+
+        # Test serialization of the nested class method
+        string, imports = MigrationWriter.serialize(
+            OuterModel.InnerChoices.get_default
+        )
+        # The string should contain the full qualified name with parent class
+        self.assertIn("OuterModel.InnerChoices.get_default", string)
+        self.assertEqual(imports, {"import migrations.test_writer"})
+
+    def test_serialize_nested_class_method_with_arrayfield(self):
+        """
+        Test that a field using a nested class method as default is correctly
+        serialized in migrations. This is the actual use case from the bug report
+        where ArrayField with a nested TextChoices classmethod as default failed.
+        """
+        # Import is here to avoid issues if postgres is not installed
+        try:
+            from django.contrib.postgres.fields import ArrayField
+        except ImportError:
+            self.skipTest("PostgreSQL fields not available")
+
+        class Profile:
+            class Capability(models.TextChoices):
+                BASIC = "BASIC", "Basic"
+                PROFESSIONAL = "PROFESSIONAL", "Professional"
+
+                @classmethod
+                def default(cls):
+                    return [cls.BASIC]
+
+        # Create a field using the nested class method as default
+        field = ArrayField(
+            models.CharField(
+                choices=Profile.Capability.choices,
+                max_length=30,
+                blank=True
+            ),
+            null=True,
+            default=Profile.Capability.default
+        )
+
+        # Serialize the field
+        string, imports = MigrationWriter.serialize(field)
+
+        # The serialized string should include the full qualified name
+        self.assertIn("Profile.Capability.default", string)
+        # Make sure it doesn't incorrectly serialize as just "Capability.default"
+        self.assertNotIn("migrations.test_writer.Capability.default", string)
+
     def test_serialize_local_function_reference(self):
         """A reference in a local scope can't be serialized."""
 
