@@ -228,3 +228,42 @@ class QuerySetSetOperationTests(TestCase):
         qs1 = Number.objects.all()
         qs2 = Number.objects.intersection(Number.objects.filter(num__gt=1))
         self.assertEqual(qs1.difference(qs2).count(), 2)
+
+    def test_union_with_ordering_and_values_list(self):
+        """
+        Regression test for https://code.djangoproject.com/ticket/XXXXX
+
+        Ensure that creating a derived queryset with values_list() from a
+        union queryset with ordering doesn't break re-evaluation of the
+        original queryset. The bug was that combined_queries were shared
+        between the original and derived querysets, and modifying them
+        during SQL compilation of the derived queryset would affect the
+        original queryset.
+        """
+        # Create a union queryset with ordering
+        qs = (
+            Number.objects.filter(num__lte=1)
+            .union(Number.objects.filter(num__gte=8))
+            .order_by('num')
+        )
+
+        # Evaluate it once
+        first_result = list(qs)
+        self.assertEqual(len(first_result), 4)  # 0, 1, 8, 9
+
+        # Create a derived queryset with values_list
+        # This should not affect the original queryset
+        derived_qs = qs.order_by().values_list('num', flat=True)
+        derived_result = list(derived_qs)
+        self.assertEqual(set(derived_result), {0, 1, 8, 9})
+
+        # Re-evaluate the original queryset - should still work
+        second_result = list(qs)
+        self.assertEqual(len(second_result), 4)
+        self.assertEqual([n.num for n in second_result], [0, 1, 8, 9])
+
+        # The results should be identical
+        self.assertEqual(
+            [n.num for n in first_result],
+            [n.num for n in second_result]
+        )
