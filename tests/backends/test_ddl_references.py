@@ -1,5 +1,5 @@
 from django.db.backends.ddl_references import (
-    Columns, ForeignKeyName, IndexName, Statement, Table,
+    Columns, ForeignKeyName, IndexColumns, IndexName, Statement, Table,
 )
 from django.test import SimpleTestCase
 
@@ -55,6 +55,104 @@ class ColumnsTests(TableTests):
 
     def test_str(self):
         self.assertEqual(str(self.reference), 'FIRST_COLUMN, SECOND_COLUMN')
+
+    def test_str_with_col_suffixes(self):
+        """
+        Test that columns with suffixes are formatted with proper whitespace.
+        Regression test for https://code.djangoproject.com/ticket/30903
+        """
+        # Test with a non-empty suffix (e.g., DESC)
+        reference = Columns(
+            'table', ['first_column'], lambda column: column.upper(), col_suffixes=('DESC',)
+        )
+        self.assertEqual(str(reference), 'FIRST_COLUMN DESC')
+
+        # Test with an empty suffix (ascending order)
+        reference = Columns(
+            'table', ['first_column'], lambda column: column.upper(), col_suffixes=('',)
+        )
+        self.assertEqual(str(reference), 'FIRST_COLUMN')
+
+        # Test with multiple columns and mixed suffixes
+        reference = Columns(
+            'table', ['first_column', 'second_column'], lambda column: column.upper(),
+            col_suffixes=('DESC', '')
+        )
+        self.assertEqual(str(reference), 'FIRST_COLUMN DESC, SECOND_COLUMN')
+
+
+class IndexColumnsTests(SimpleTestCase):
+    def setUp(self):
+        self.reference = IndexColumns(
+            'table', ['first_column', 'second_column'], lambda column: column.upper(),
+            col_suffixes=('', ''), opclasses=('', '')
+        )
+
+    def test_references_column(self):
+        self.assertIs(self.reference.references_column('other', 'first_column'), False)
+        self.assertIs(self.reference.references_column('table', 'third_column'), False)
+        self.assertIs(self.reference.references_column('table', 'first_column'), True)
+
+    def test_rename_column_references(self):
+        self.reference.rename_column_references('other', 'first_column', 'third_column')
+        self.assertIs(self.reference.references_column('table', 'first_column'), True)
+        self.assertIs(self.reference.references_column('table', 'third_column'), False)
+        self.assertIs(self.reference.references_column('other', 'third_column'), False)
+        self.reference.rename_column_references('table', 'third_column', 'first_column')
+        self.assertIs(self.reference.references_column('table', 'first_column'), True)
+        self.assertIs(self.reference.references_column('table', 'third_column'), False)
+        self.reference.rename_column_references('table', 'first_column', 'third_column')
+        self.assertIs(self.reference.references_column('table', 'first_column'), False)
+        self.assertIs(self.reference.references_column('table', 'third_column'), True)
+
+    def test_repr(self):
+        self.assertEqual(repr(self.reference), "<IndexColumns 'FIRST_COLUMN, SECOND_COLUMN'>")
+
+    def test_str(self):
+        self.assertEqual(str(self.reference), 'FIRST_COLUMN, SECOND_COLUMN')
+
+    def test_str_with_opclasses(self):
+        """
+        Test that columns with opclasses are formatted with proper whitespace.
+        Regression test for https://code.djangoproject.com/ticket/30903
+        """
+        # Test with opclass only (ascending)
+        reference = IndexColumns(
+            'table', ['first_column'], lambda column: column.upper(),
+            col_suffixes=('',), opclasses=('text_pattern_ops',)
+        )
+        self.assertEqual(str(reference), 'FIRST_COLUMN text_pattern_ops')
+
+        # Test with opclass and DESC
+        reference = IndexColumns(
+            'table', ['first_column'], lambda column: column.upper(),
+            col_suffixes=('DESC',), opclasses=('text_pattern_ops',)
+        )
+        self.assertEqual(str(reference), 'FIRST_COLUMN text_pattern_ops DESC')
+
+        # Test with empty opclass and DESC (should not add extra space)
+        reference = IndexColumns(
+            'table', ['first_column'], lambda column: column.upper(),
+            col_suffixes=('DESC',), opclasses=('',)
+        )
+        self.assertEqual(str(reference), 'FIRST_COLUMN DESC')
+
+        # Test with empty opclass and empty suffix
+        reference = IndexColumns(
+            'table', ['first_column'], lambda column: column.upper(),
+            col_suffixes=('',), opclasses=('',)
+        )
+        self.assertEqual(str(reference), 'FIRST_COLUMN')
+
+        # Test with multiple columns and mixed configurations
+        reference = IndexColumns(
+            'table', ['first_column', 'second_column'], lambda column: column.upper(),
+            col_suffixes=('DESC', ''), opclasses=('varchar_pattern_ops', 'text_pattern_ops')
+        )
+        self.assertEqual(
+            str(reference),
+            'FIRST_COLUMN varchar_pattern_ops DESC, SECOND_COLUMN text_pattern_ops'
+        )
 
 
 class IndexNameTests(ColumnsTests):
