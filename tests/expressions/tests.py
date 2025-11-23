@@ -1623,6 +1623,14 @@ class FTimeDeltaTests(TestCase):
         for e in qs:
             self.assertEqual(e.dt, e.start + delta)
 
+    def test_duration_expressions(self):
+        # Test duration-only expressions: DurationField + timedelta
+        experiments = Experiment.objects.annotate(
+            estimated_plus_one=F('estimated_time') + datetime.timedelta(days=1),
+        )
+        for e in experiments:
+            self.assertEqual(e.estimated_plus_one, e.estimated_time + datetime.timedelta(days=1))
+
     def test_date_minus_duration(self):
         more_than_4_days = Experiment.objects.filter(
             assigned__lt=F('completed') - Value(datetime.timedelta(days=4), output_field=DurationField())

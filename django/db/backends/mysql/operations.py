@@ -1,6 +1,7 @@
 import uuid
 
 from django.conf import settings
+from django.db import DatabaseError
 from django.db.backends.base.operations import BaseDatabaseOperations
 from django.utils import timezone
 from django.utils.duration import duration_microseconds
@@ -152,6 +153,21 @@ class DatabaseOperations(BaseDatabaseOperations):
 
     def format_for_duration_arithmetic(self, sql):
         return 'INTERVAL %s MICROSECOND' % sql
+
+    def combine_duration_expression(self, connector, sub_expressions):
+        if connector not in ['+', '-']:
+            raise DatabaseError('Invalid connector for timedelta: %s.' % connector)
+        # When combining duration expressions, MySQL returns a TIME/DATETIME value.
+        # We need to convert it back to microseconds for storage.
+        # TIME_TO_SEC returns seconds, and MICROSECOND returns the microsecond part.
+        # We combine them to get total microseconds.
+        sql = self.combine_expression(connector, sub_expressions)
+        # Handle TIME values that may be negative (for subtraction)
+        if self.connection.mysql_is_mariadb:
+            # MariaDB's TIME_TO_SEC includes microseconds as a decimal
+            return 'CAST((TIME_TO_SEC(%(expr)s) * 1000000) AS SIGNED)' % {'expr': sql}
+        # MySQL returns integer seconds, so we need to add microseconds separately
+        return '(TIME_TO_SEC(%(expr)s) * 1000000 + MICROSECOND(%(expr)s))' % {'expr': sql}
 
     def force_no_ordering(self):
         """
