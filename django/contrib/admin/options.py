@@ -464,11 +464,31 @@ class BaseModelAdmin(metaclass=forms.MediaDefiningClass):
             # It is allowed to filter on values that would be found from local
             # model anyways. For example, if you filter on employee__department__id,
             # then the id value would be found already from employee__department_id.
+            # This also applies to multi-table inheritance where the parent link field
+            # can be skipped. However, a OneToOneField used as a primary key (but not
+            # as a parent link) should be included since it's a real traversable relation.
             if not prev_field or (
                 prev_field.is_relation
                 and field not in prev_field.path_infos[-1].target_fields
             ):
                 relation_parts.append(part)
+            elif (
+                prev_field.is_relation
+                and field in prev_field.path_infos[-1].target_fields
+            ):
+                # The field is in target_fields, which usually means we can skip it
+                # because the value is already accessible via the relation's database
+                # column (e.g., employee__department__id is already in employee.department_id).
+                # However, there's a special case: a OneToOneField with primary_key=True
+                # that's not a parent_link should be treated as a real traversable relation.
+                if (
+                    hasattr(field, "remote_field")
+                    and field.remote_field is not None
+                    and getattr(field, "primary_key", False)
+                    and not getattr(field.remote_field, "parent_link", False)
+                ):
+                    # This is a OneToOneField used as primary_key but not for inheritance
+                    relation_parts.append(part)
             if not getattr(field, "path_infos", None):
                 # This is not a relational field, so further parts
                 # must be transforms.
