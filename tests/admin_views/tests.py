@@ -2,6 +2,7 @@ import datetime
 import os
 import re
 import unittest
+from io import BytesIO
 from unittest import mock
 from urllib.parse import parse_qsl, urljoin, urlparse
 
@@ -6614,6 +6615,41 @@ class AdminSiteFinalCatchAllPatternTests(TestCase):
         known_url = reverse('admin:admin_views_article_changelist')
         response = self.client.get(known_url[:-1])
         self.assertRedirects(response, '/test_admin/admin/login/?next=/test_admin/admin/admin_views/article')
+
+    @override_settings(APPEND_SLASH=True, FORCE_SCRIPT_NAME='/prefix', ROOT_URLCONF='admin_views.urls')
+    def test_missing_slash_append_slash_true_force_script_name(self):
+        """
+        catch_all_view should honor FORCE_SCRIPT_NAME in redirect URLs (#14404).
+        """
+        from django.core.handlers.wsgi import WSGIRequest
+        from django.urls import resolve as url_resolve, Resolver404
+        superuser = User.objects.create_user(
+            username='staff',
+            password='secret',
+            email='staff@example.com',
+            is_staff=True,
+        )
+        # Create a request with FORCE_SCRIPT_NAME set
+        request = WSGIRequest({
+            'REQUEST_METHOD': 'GET',
+            'PATH_INFO': '/test_admin/admin/admin_views/article',
+            'wsgi.input': BytesIO(b''),
+        })
+        request.user = superuser
+        # With FORCE_SCRIPT_NAME='/prefix', request.path should be /prefix/test_admin/admin/admin_views/article
+        self.assertEqual(request.path, '/prefix/test_admin/admin/admin_views/article')
+        # Verify that the path with trailing slash resolves
+        try:
+            url_resolve('/prefix/test_admin/admin/admin_views/article/')
+        except Resolver404:
+            # URL with prefix doesn't resolve, but without prefix should resolve
+            url_resolve('/test_admin/admin/admin_views/article/')
+        # Call catch_all_view directly
+        from .admin import site
+        response = site.catch_all_view(request, 'admin_views/article')
+        # The redirect should include the FORCE_SCRIPT_NAME prefix
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response.url, '/prefix/test_admin/admin/admin_views/article/')
 
     @override_settings(APPEND_SLASH=False)
     def test_missing_slash_append_slash_false(self):
