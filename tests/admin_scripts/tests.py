@@ -1313,6 +1313,15 @@ class ManageRunserver(SimpleTestCase):
         # You have # ...
         self.assertIn('unapplied migration(s)', self.output.getvalue())
 
+    def test_skip_checks_has_option(self):
+        """
+        runserver command has --skip-checks option.
+        """
+        parser = self.cmd.create_parser('manage.py', 'runserver')
+        # Check that --skip-checks is in the parser
+        args = parser.parse_args(['--skip-checks'])
+        self.assertTrue(args.skip_checks)
+
 
 class ManageRunserverMigrationWarning(TestCase):
 
