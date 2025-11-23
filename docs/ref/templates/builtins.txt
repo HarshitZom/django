@@ -1832,7 +1832,7 @@ If ``value`` is the list ``['a', 'b', 'c']``, the output will be the string
 Safely outputs a Python object as JSON, wrapped in a ``<script>`` tag, ready
 for use with JavaScript.
 
-**Argument:** HTML "id" of the ``<script>`` tag.
+**Argument:** Optional HTML "id" of the ``<script>`` tag.
 
 For example::
 
@@ -1849,6 +1849,20 @@ The resulting data can be accessed in JavaScript like this:
 .. code-block:: javascript
 
     const value = JSON.parse(document.getElementById('hello-data').textContent);
+
+If the ``id`` argument is omitted, the ``<script>`` tag will not have an ``id``
+attribute::
+
+    {{ value|json_script }}
+
+This outputs:
+
+.. code-block:: html
+
+    <script type="application/json">{"hello": "world"}</script>
+
+This is useful when you don't need to reference the script tag by ID, such as
+when including it inside a ``<template>`` tag.
 
 XSS attacks are mitigated by escaping the characters "<", ">" and "&". For
 example if ``value`` is ``{'hello': 'world</script>&amp;'}``, the output is:
