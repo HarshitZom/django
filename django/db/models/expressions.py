@@ -1332,6 +1332,53 @@ class Window(Expression):
             'window': ''.join(window_sql).strip()
         }, params
 
+    def as_sqlite(self, compiler, connection, **extra_context):
+        if isinstance(self.source_expression, SQLiteNumericMixin):
+            # Prevent the source expression from applying CAST to just the
+            # function call. We'll apply CAST to the entire window expression.
+            source_expr_sql, params = self.source_expression.as_sql(
+                compiler, connection, **extra_context
+            )
+        else:
+            source_expr_sql, params = compiler.compile(self.source_expression)
+
+        window_sql, window_params = [], []
+
+        if self.partition_by is not None:
+            sql_expr, sql_params = self.partition_by.as_sql(
+                compiler=compiler, connection=connection,
+                template='PARTITION BY %(expressions)s',
+            )
+            window_sql.extend(sql_expr)
+            window_params.extend(sql_params)
+
+        if self.order_by is not None:
+            window_sql.append(' ORDER BY ')
+            order_sql, order_params = compiler.compile(self.order_by)
+            window_sql.extend(order_sql)
+            window_params.extend(order_params)
+
+        if self.frame:
+            frame_sql, frame_params = compiler.compile(self.frame)
+            window_sql.append(' ' + frame_sql)
+            window_params.extend(frame_params)
+
+        params.extend(window_params)
+
+        sql = self.template % {
+            'expression': source_expr_sql,
+            'window': ''.join(window_sql).strip()
+        }
+
+        # Apply CAST to the entire window expression if needed
+        try:
+            if self.output_field.get_internal_type() == 'DecimalField':
+                sql = 'CAST(%s AS NUMERIC)' % sql
+        except FieldError:
+            pass
+
+        return sql, params
+
     def __str__(self):
         return '{} OVER ({}{}{})'.format(
             str(self.source_expression),

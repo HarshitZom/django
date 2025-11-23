@@ -786,6 +786,62 @@ class WindowFunctionTests(TestCase):
                 frame=RowRange(start='a'),
             )))
 
+    def test_lag_decimalfield(self):
+        """
+        Lag with DecimalField should work properly on SQLite.
+        The CAST should be applied to the entire window expression, not just
+        the function call.
+        """
+        # Update employees to have bonus values
+        Employee.objects.filter(name='Jones').update(bonus=1000.50)
+        Employee.objects.filter(name='Williams').update(bonus=800.75)
+        Employee.objects.filter(name='Jenson').update(bonus=1200.25)
+        Employee.objects.filter(name='Adams').update(bonus=1500.00)
+
+        qs = Employee.objects.filter(department='Accounting').annotate(
+            previous_bonus=Window(
+                expression=Lag('bonus', 1),
+                order_by=F('hire_date').asc(),
+            )
+        ).order_by('hire_date')
+
+        # This should not raise an OperationalError on SQLite
+        result = list(qs.values_list('name', 'bonus', 'previous_bonus'))
+        self.assertEqual(len(result), 4)
+        # Jones is first, so no previous bonus
+        self.assertEqual(result[0], ('Jones', 1000.50, None))
+        # Jenson comes after Jones
+        self.assertEqual(result[1], ('Jenson', 1200.25, 1000.50))
+        # Williams comes after Jenson
+        self.assertEqual(result[2], ('Williams', 800.75, 1200.25))
+        # Adams is last
+        self.assertEqual(result[3], ('Adams', 1500.00, 800.75))
+
+    def test_lead_decimalfield(self):
+        """
+        Lead with DecimalField should work properly on SQLite.
+        The CAST should be applied to the entire window expression, not just
+        the function call.
+        """
+        # Update employees to have bonus values
+        Employee.objects.filter(name='Smith', department='Sales').update(bonus=2000.00)
+        Employee.objects.filter(name='Brown').update(bonus=1800.50)
+
+        qs = Employee.objects.filter(department='Sales').annotate(
+            next_bonus=Window(
+                expression=Lead('bonus', 1),
+                order_by=F('hire_date').asc(),
+            )
+        ).order_by('hire_date')
+
+        # This should not raise an OperationalError on SQLite
+        result = list(qs.values_list('name', 'bonus', 'next_bonus'))
+        self.assertEqual(len(result), 2)
+        # Smith is first, next is Brown
+        self.assertEqual(result[0], ('Smith', 2000.00, 1800.50))
+        # Brown is last, so no next bonus
+        self.assertEqual(result[1], ('Brown', 1800.50, None))
+
 
 class WindowUnsupportedTests(TestCase):
     def test_unsupported_backend(self):
