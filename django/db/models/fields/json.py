@@ -126,16 +126,21 @@ class JSONField(CheckFieldDefaultMixin, Field):
         )
 
 
-def compile_json_path(key_transforms, include_root=True):
+def compile_json_path(key_transforms, include_root=True, force_string_keys=False):
     path = ["$"] if include_root else []
     for key_transform in key_transforms:
-        try:
-            num = int(key_transform)
-        except ValueError:  # non-integer
+        if force_string_keys:
+            # Always treat as string key (for has_key lookups)
             path.append(".")
             path.append(json.dumps(key_transform))
         else:
-            path.append("[%s]" % num)
+            try:
+                num = int(key_transform)
+            except ValueError:  # non-integer
+                path.append(".")
+                path.append(json.dumps(key_transform))
+            else:
+                path.append("[%s]" % num)
     return "".join(path)
 
 
@@ -172,7 +177,7 @@ class ContainedBy(PostgresOperatorLookup):
 class HasKeyLookup(PostgresOperatorLookup):
     logical_operator = None
 
-    def as_sql(self, compiler, connection, template=None):
+    def as_sql(self, compiler, connection, template=None, force_string_keys=True):
         # Process JSON path from the left-hand side.
         if isinstance(self.lhs, KeyTransform):
             lhs, lhs_params, lhs_key_transforms = self.lhs.preprocess_lhs(
@@ -193,13 +198,38 @@ class HasKeyLookup(PostgresOperatorLookup):
                 *_, rhs_key_transforms = key.preprocess_lhs(compiler, connection)
             else:
                 rhs_key_transforms = [key]
-            rhs_params.append(
-                "%s%s"
-                % (
+            # For has_key lookups, only the final key should be treated as a
+            # string key (not an array index), even if it looks like a number.
+            # Earlier keys in the path may be array indices.
+            # This ensures that {"1": "value"} can be found with has_key="1".
+            # However, for isnull lookups (force_string_keys=False), we preserve
+            # the original behavior to support array index access.
+            if force_string_keys:
+                if len(rhs_key_transforms) > 1:
+                    # Process all keys except the last one normally
+                    path_prefix = compile_json_path(
+                        rhs_key_transforms[:-1], include_root=False
+                    )
+                    # Force the last key to be treated as a string
+                    path_suffix = compile_json_path(
+                        [rhs_key_transforms[-1]], include_root=False, force_string_keys=True
+                    )
+                    json_path = "%s%s%s" % (lhs_json_path, path_prefix, path_suffix)
+                else:
+                    # Only one key - force it to be a string
+                    json_path = "%s%s" % (
+                        lhs_json_path,
+                        compile_json_path(
+                            rhs_key_transforms, include_root=False, force_string_keys=True
+                        ),
+                    )
+            else:
+                # Original behavior: allow numeric keys to be array indices
+                json_path = "%s%s" % (
                     lhs_json_path,
                     compile_json_path(rhs_key_transforms, include_root=False),
                 )
-            )
+            rhs_params.append(json_path)
         # Add condition for each key.
         if self.logical_operator:
             sql = "(%s)" % self.logical_operator.join([sql] * len(rhs_params))
@@ -387,10 +417,13 @@ class KeyTransformTextLookupMixin:
 class KeyTransformIsNull(lookups.IsNull):
     # key__isnull=False is the same as has_key='key'
     def as_oracle(self, compiler, connection):
+        # For isnull checks, we need to preserve array index behavior,
+        # so we pass force_string_keys=False to allow numeric keys to be
+        # treated as array indices when appropriate.
         sql, params = HasKey(
             self.lhs.lhs,
             self.lhs.key_name,
-        ).as_oracle(compiler, connection)
+        ).as_sql(compiler, connection, force_string_keys=False)
         if not self.rhs:
             return sql, params
         # Column doesn't have a key or IS NULL.
@@ -401,10 +434,14 @@ class KeyTransformIsNull(lookups.IsNull):
         template = "JSON_TYPE(%s, %%s) IS NULL"
         if not self.rhs:
             template = "JSON_TYPE(%s, %%s) IS NOT NULL"
+        # For isnull checks, we need to preserve array index behavior,
+        # so we pass force_string_keys=False to allow numeric keys to be
+        # treated as array indices when appropriate.
         return HasKey(self.lhs.lhs, self.lhs.key_name).as_sql(
             compiler,
             connection,
             template=template,
+            force_string_keys=False,
         )
 
 

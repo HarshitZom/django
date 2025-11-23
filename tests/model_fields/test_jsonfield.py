@@ -576,6 +576,83 @@ class TestQuerying(TestCase):
             [self.objs[3], self.objs[4], self.objs[6]],
         )
 
+    def test_has_key_numeric_string(self):
+        # Test that numeric string keys are properly handled.
+        # Numeric-looking keys should be treated as object keys, not array indices.
+        obj1 = NullableJSONModel.objects.create(value={"1111": "bar"})
+        obj2 = NullableJSONModel.objects.create(value={"123": "test", "456": "data"})
+        obj3 = NullableJSONModel.objects.create(value={"0": "zero", "1": "one"})
+        # Non-match: array with numeric indices, not object with string keys
+        NullableJSONModel.objects.create(value=["a", "b", "c"])
+
+        # Test has_key with single numeric string key
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__has_key="1111"),
+            [obj1],
+        )
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__has_key="123"),
+            [obj2],
+        )
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__has_key="0"),
+            [obj3],
+        )
+
+    def test_has_keys_numeric_strings(self):
+        # Test has_keys with multiple numeric string keys.
+        obj1 = NullableJSONModel.objects.create(
+            value={"100": "a", "200": "b", "300": "c"}
+        )
+        obj2 = NullableJSONModel.objects.create(
+            value={"100": "x", "200": "y", "400": "z"}
+        )
+
+        # Both objects have keys "100" and "200"
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__has_keys=["100", "200"]),
+            [obj1, obj2],
+        )
+        # Only obj1 has all three keys
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__has_keys=["100", "200", "300"]),
+            [obj1],
+        )
+
+    def test_has_any_keys_numeric_strings(self):
+        # Test has_any_keys with numeric string keys.
+        obj1 = NullableJSONModel.objects.create(value={"42": "answer"})
+        obj2 = NullableJSONModel.objects.create(value={"99": "problems"})
+        obj3 = NullableJSONModel.objects.create(value={"42": "x", "99": "y"})
+
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__has_any_keys=["42", "999"]),
+            [obj1, obj3],
+        )
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__has_any_keys=["42", "99"]),
+            [obj1, obj2, obj3],
+        )
+
+    def test_has_key_nested_numeric_string(self):
+        # Test that numeric keys work correctly in nested structures.
+        # The path to the key may include array indices, but the final key
+        # being checked should be treated as a string.
+        obj = NullableJSONModel.objects.create(
+            value={"data": [{"5": "five"}, {"10": "ten"}]}
+        )
+
+        # Check for string key "5" in the first element of the "data" array
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__data__0__has_key="5"),
+            [obj],
+        )
+        # Check for string key "10" in the second element
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__data__1__has_key="10"),
+            [obj],
+        )
+
     @skipUnlessDBFeature("supports_json_field_contains")
     def test_contains(self):
         tests = [
