@@ -11,7 +11,10 @@ from django.db.models.sql.where import OR
 from django.test import SimpleTestCase
 from django.test.utils import register_lookup
 
-from .models import Author, Item, ObjectC, Ranking
+from .models import (
+    Author, Item, ModelWithFilterableAttribute, ObjectC, Ranking,
+    RelatedModelWithFilterable,
+)
 
 
 class TestQuery(SimpleTestCase):
@@ -150,3 +153,17 @@ class TestQuery(SimpleTestCase):
         msg = 'Cannot filter against a non-conditional expression.'
         with self.assertRaisesMessage(TypeError, msg):
             query.build_where(Func(output_field=CharField()))
+
+    def test_model_with_filterable_attribute(self):
+        """
+        Test that filtering with a model instance that has a filterable
+        attribute (not an Expression) doesn't raise NotSupportedError.
+        Regression test for ticket #31659.
+        """
+        # Test with a simple Q object on the filterable field itself
+        # This tests that check_filterable correctly distinguishes between
+        # Expression objects and regular model fields
+        query = Query(ModelWithFilterableAttribute)
+        where = query.build_where(Q(filterable=False))
+        # Just verify it doesn't raise an exception
+        self.assertIsNotNone(where)

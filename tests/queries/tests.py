@@ -23,11 +23,12 @@ from .models import (
     ExtraInfo, Fan, Food, Identifier, Individual, Item, Job,
     JobResponsibilities, Join, LeafA, LeafB, LoopX, LoopZ, ManagedModel,
     Member, MixedCaseDbColumnCategoryItem, MixedCaseFieldCategoryItem, ModelA,
-    ModelB, ModelC, ModelD, MyObject, NamedCategory, Node, Note, NullableName,
-    Number, ObjectA, ObjectB, ObjectC, OneToOneCategory, Order, OrderItem,
-    Page, Paragraph, Person, Plaything, PointerA, Program, ProxyCategory,
-    ProxyObjectA, ProxyObjectB, Ranking, Related, RelatedIndividual,
-    RelatedObject, Report, ReportComment, ReservedName, Responsibility, School,
+    ModelB, ModelC, ModelD, ModelWithFilterableAttribute, MyObject,
+    NamedCategory, Node, Note, NullableName, Number, ObjectA, ObjectB, ObjectC,
+    OneToOneCategory, Order, OrderItem, Page, Paragraph, Person, Plaything,
+    PointerA, Program, ProxyCategory, ProxyObjectA, ProxyObjectB, Ranking,
+    Related, RelatedIndividual, RelatedModelWithFilterable, RelatedObject,
+    Report, ReportComment, ReservedName, Responsibility, School,
     SharedConnection, SimpleCategory, SingleObject, SpecialCategory, Staff,
     StaffUser, Student, Tag, Task, Teacher, Ticket21203Child,
     Ticket21203Parent, Ticket23605A, Ticket23605B, Ticket23605C, TvChef, Valid,
@@ -3974,3 +3975,75 @@ class Ticket23622Tests(TestCase):
             set(Ticket23605A.objects.filter(qy).values_list('pk', flat=True))
         )
         self.assertSequenceEqual(Ticket23605A.objects.filter(qx), [a2])
+
+
+class TestFilterableAttributeRegression(TestCase):
+    """
+    Regression test for ticket #31659: Queryset raises NotSupportedError
+    when RHS has filterable=False attribute.
+
+    Model instances with a 'filterable' attribute should not trigger
+    the check_filterable validation meant for Expression objects.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.model_with_filterable = ModelWithFilterableAttribute.objects.create(
+            name='Test Object',
+            filterable=False
+        )
+        cls.related_obj = RelatedModelWithFilterable.objects.create(
+            value='Test Value',
+            related=cls.model_with_filterable
+        )
+
+    def test_filter_by_model_instance_with_filterable_false(self):
+        """
+        Filtering by a model instance that has filterable=False should work.
+        """
+        # This should not raise NotSupportedError
+        result = RelatedModelWithFilterable.objects.filter(
+            related=self.model_with_filterable
+        )
+        self.assertEqual(result.count(), 1)
+        self.assertEqual(result.first(), self.related_obj)
+
+    def test_filter_by_filterable_field_value(self):
+        """
+        Filtering by the filterable field value should work normally.
+        """
+        # Filter by the boolean field itself
+        result = RelatedModelWithFilterable.objects.filter(
+            related__filterable=False
+        )
+        self.assertEqual(result.count(), 1)
+        self.assertEqual(result.first(), self.related_obj)
+
+    def test_filter_by_model_with_filterable_true(self):
+        """
+        Test filtering with a model instance where filterable=True.
+        """
+        model_with_filterable_true = ModelWithFilterableAttribute.objects.create(
+            name='Another Object',
+            filterable=True
+        )
+        related_obj2 = RelatedModelWithFilterable.objects.create(
+            value='Another Value',
+            related=model_with_filterable_true
+        )
+
+        result = RelatedModelWithFilterable.objects.filter(
+            related=model_with_filterable_true
+        )
+        self.assertEqual(result.count(), 1)
+        self.assertEqual(result.first(), related_obj2)
+
+    def test_filter_with_q_object(self):
+        """
+        Test filtering using Q objects with model instances having filterable attribute.
+        """
+        result = RelatedModelWithFilterable.objects.filter(
+            Q(related=self.model_with_filterable) & Q(value='Test Value')
+        )
+        self.assertEqual(result.count(), 1)
+        self.assertEqual(result.first(), self.related_obj)

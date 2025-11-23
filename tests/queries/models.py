@@ -745,3 +745,30 @@ class JSONFieldNullable(models.Model):
 
     class Meta:
         required_db_features = {'supports_json_field'}
+
+
+class ModelWithFilterableAttribute(models.Model):
+    """
+    A model with a 'filterable' attribute to test that QuerySet
+    doesn't incorrectly check this attribute on model instances.
+    See ticket #31659.
+    """
+    name = models.CharField(max_length=100)
+    filterable = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.name
+
+
+class RelatedModelWithFilterable(models.Model):
+    """
+    A model that relates to ModelWithFilterableAttribute
+    to test foreign key filtering.
+    """
+    value = models.CharField(max_length=100)
+    related = models.ForeignKey(
+        ModelWithFilterableAttribute,
+        on_delete=models.CASCADE,
+        null=False,
+        blank=False
+    )
