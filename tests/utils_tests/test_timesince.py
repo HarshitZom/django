@@ -1,6 +1,6 @@
 import datetime
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.test.utils import requires_tz_support
 from django.utils import timezone, translation
 from django.utils.timesince import timesince, timeuntil
@@ -240,3 +240,29 @@ class TimesinceTests(TestCase):
         msg = "depth must be greater than 0."
         with self.assertRaisesMessage(ValueError, msg):
             timesince(self.t, self.t, depth=0)
+
+    @requires_tz_support
+    @override_settings(USE_TZ=True)
+    def test_long_interval_with_tz(self):
+        """Test timesince with USE_TZ=True and interval >1 month."""
+        now = timezone.now()
+        d = now - datetime.timedelta(days=31)
+        self.assertEqual(timesince(d), "1\xa0month")
+
+    @requires_tz_support
+    @override_settings(USE_TZ=True)
+    def test_multiple_months_with_tz(self):
+        """Test timesince with USE_TZ=True and multiple months interval."""
+        now = timezone.now()
+        # Test 2 months
+        d = now - datetime.timedelta(days=62)
+        result = timesince(d)
+        self.assertIn("month", result)
+        # Test 6 months
+        d = now - datetime.timedelta(days=183)
+        result = timesince(d)
+        self.assertIn("month", result)
+        # Test 1 year
+        d = now - datetime.timedelta(days=366)
+        result = timesince(d)
+        self.assertIn("year", result)
