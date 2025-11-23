@@ -804,9 +804,21 @@ class Model(metaclass=ModelBase):
         inserted = False
         for parent, field in meta.parents.items():
             # Make sure the link fields are synced between parent and self.
-            if (field and getattr(self, parent._meta.pk.attname) is None and
-                    getattr(self, field.attname) is not None):
-                setattr(self, parent._meta.pk.attname, getattr(self, field.attname))
+            if field:
+                parent_pk_val = getattr(self, parent._meta.pk.attname)
+                parent_link_val = getattr(self, field.attname)
+                if parent_pk_val is None and parent_link_val is not None:
+                    # If the parent's pk is None but the parent link field has a
+                    # value, the link field value should also be reset to None to
+                    # allow creating a new parent instance.
+                    setattr(self, field.attname, None)
+                elif parent_pk_val is not None and parent_link_val is None:
+                    # If the parent link field is None, also clear the parent's pk
+                    # to ensure a new parent instance is created. This handles the
+                    # case where a user sets the primary key to None on a child model
+                    # (which sets the parent link field to None) but the parent's pk
+                    # field still has a value due to inheritance.
+                    setattr(self, parent._meta.pk.attname, None)
             parent_inserted = self._save_parents(cls=parent, using=using, update_fields=update_fields)
             updated = self._save_table(
                 cls=parent, using=using, update_fields=update_fields,

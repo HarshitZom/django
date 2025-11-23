@@ -522,3 +522,75 @@ class InheritanceUniqueTests(TestCase):
         msg = 'Grand parent with this First name and Last name already exists.'
         with self.assertRaisesMessage(ValidationError, msg):
             grand_child.validate_unique()
+
+
+class ModelInheritancePKResetTests(TestCase):
+    """
+    Test resetting primary key to None on child models with multi-table inheritance.
+    """
+    def test_reset_parent_pk_creates_new_child(self):
+        """
+        Test that setting the primary key to None on a child model
+        creates a new instance rather than updating the existing one.
+        """
+        # Create initial restaurant
+        restaurant = Restaurant.objects.create(
+            name='Original',
+            address='123 Main St',
+            serves_hot_dogs=True,
+            serves_pizza=False,
+            rating=5,
+        )
+        original_pk = restaurant.pk
+
+        # Fetch as parent, then downcast to child
+        place = Place.objects.get(pk=original_pk)
+        restaurant_copy = place.restaurant
+
+        # Reset the pk and modify the name
+        restaurant_copy.pk = None
+        restaurant_copy.name = 'Copy'
+        restaurant_copy.save()
+
+        # The original should still exist with original values
+        original = Restaurant.objects.get(pk=original_pk)
+        self.assertEqual(original.name, 'Original')
+        self.assertTrue(original.serves_hot_dogs)
+
+        # A new object should have been created
+        self.assertEqual(Restaurant.objects.count(), 2)
+        new_restaurant = Restaurant.objects.get(name='Copy')
+        self.assertNotEqual(new_restaurant.pk, original_pk)
+        self.assertTrue(new_restaurant.serves_hot_dogs)
+
+    def test_reset_child_pk_creates_new_instance(self):
+        """
+        Test that resetting primary key on a child model instance creates
+        a new instance instead of updating the existing one.
+        """
+        # Create initial italian restaurant
+        italian = ItalianRestaurant.objects.create(
+            name='Mama Mia',
+            address='456 Pasta Ln',
+            serves_hot_dogs=False,
+            serves_pizza=True,
+            serves_gnocchi=True,
+            rating=4,
+        )
+        original_pk = italian.pk
+
+        # Reset and save
+        italian.pk = None
+        italian.name = 'Bella Italia'
+        italian.save()
+
+        # Original should still exist
+        original = ItalianRestaurant.objects.get(pk=original_pk)
+        self.assertEqual(original.name, 'Mama Mia')
+        self.assertTrue(original.serves_gnocchi)
+
+        # New instance should be created
+        self.assertEqual(ItalianRestaurant.objects.count(), 2)
+        new_italian = ItalianRestaurant.objects.get(name='Bella Italia')
+        self.assertNotEqual(new_italian.pk, original_pk)
+        self.assertTrue(new_italian.serves_gnocchi)
