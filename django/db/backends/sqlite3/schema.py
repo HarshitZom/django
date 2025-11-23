@@ -258,6 +258,7 @@ class DatabaseSchemaEditor(BaseDatabaseSchemaEditor):
             # Remove any implicit M2M tables
             if (
                 delete_field.many_to_many
+                and not isinstance(delete_field.remote_field.through, str)
                 and delete_field.remote_field.through._meta.auto_created
             ):
                 return self.delete_model(delete_field.remote_field.through)
@@ -403,7 +404,10 @@ class DatabaseSchemaEditor(BaseDatabaseSchemaEditor):
         # M2M fields are a special case
         if field.many_to_many:
             # For implicit M2M tables, delete the auto-created table
-            if field.remote_field.through._meta.auto_created:
+            if (
+                not isinstance(field.remote_field.through, str)
+                and field.remote_field.through._meta.auto_created
+            ):
                 self.delete_model(field.remote_field.through)
             # For explicit "through" M2M fields, do nothing
         elif (
@@ -470,14 +474,21 @@ class DatabaseSchemaEditor(BaseDatabaseSchemaEditor):
                 if not remote_field.many_to_many:
                     if remote_field.field_name == new_field.name:
                         related_models.add(remote_field.related_model)
-                elif new_field.primary_key and remote_field.through._meta.auto_created:
+                elif (
+                    new_field.primary_key
+                    and not isinstance(remote_field.through, str)
+                    and remote_field.through._meta.auto_created
+                ):
                     related_models.add(remote_field.through)
             if new_field.primary_key:
                 for many_to_many in opts.many_to_many:
                     # Ignore self-relationship since the table was already rebuilt.
                     if many_to_many.related_model == model:
                         continue
-                    if many_to_many.remote_field.through._meta.auto_created:
+                    if (
+                        not isinstance(many_to_many.remote_field.through, str)
+                        and many_to_many.remote_field.through._meta.auto_created
+                    ):
                         related_models.add(many_to_many.remote_field.through)
             for related_model in related_models:
                 self._remake_table(related_model)
