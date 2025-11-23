@@ -417,6 +417,55 @@ class BazProxy(Baz):
         super(BaseBaz, self).__init__()
 
 
+class LazyObjectNumericTestCase(TestCase):
+    """
+    Test numeric conversion methods on LazyObject.
+    """
+    def test_int_conversion(self):
+        """Test that LazyObject supports __int__() conversion."""
+        class IntWrapper(LazyObject):
+            def _setup(self):
+                self._wrapped = 42
+
+        lazy_int = IntWrapper()
+        self.assertEqual(int(lazy_int), 42)
+
+        # Test with SimpleLazyObject
+        simple_lazy_int = SimpleLazyObject(lambda: 100)
+        self.assertEqual(int(simple_lazy_int), 100)
+
+    def test_float_conversion(self):
+        """Test that LazyObject supports __float__() conversion."""
+        class FloatWrapper(LazyObject):
+            def _setup(self):
+                self._wrapped = 3.14
+
+        lazy_float = FloatWrapper()
+        self.assertEqual(float(lazy_float), 3.14)
+
+        # Test with SimpleLazyObject
+        simple_lazy_float = SimpleLazyObject(lambda: 2.71)
+        self.assertEqual(float(simple_lazy_float), 2.71)
+
+        # Test int to float conversion
+        simple_lazy_int = SimpleLazyObject(lambda: 5)
+        self.assertEqual(float(simple_lazy_int), 5.0)
+
+    def test_field_prep_value_with_simplelazyobject(self):
+        """
+        Test that SimpleLazyObject is properly unwrapped by Field.get_prep_value.
+        Regression test for using SimpleLazyObject with nested subquery annotations.
+        """
+        from django.db.models import IntegerField
+
+        # Test with integer wrapped in SimpleLazyObject
+        lazy_int = SimpleLazyObject(lambda: 42)
+
+        # Field.get_prep_value should unwrap the lazy object
+        field = IntegerField()
+        self.assertEqual(field.get_prep_value(lazy_int), 42)
+
+
 class SimpleLazyObjectPickleTestCase(TestCase):
     """
     Regression test for pickling a SimpleLazyObject wrapping a model (#25389).
