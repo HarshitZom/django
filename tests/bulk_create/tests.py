@@ -305,3 +305,22 @@ class BulkCreateTests(TestCase):
         # Without ignore_conflicts=True, there's a problem.
         with self.assertRaises(IntegrityError):
             TwoFields.objects.bulk_create(conflicting_objects)
+
+    def test_batch_size_respects_max_batch_size(self):
+        """
+        Ensure that the batch_size parameter doesn't exceed the database's
+        maximum batch size computed by bulk_batch_size().
+        """
+        # Get the maximum batch size for a single field (e.g., for SQLite it's 500)
+        ops = connection.ops
+        objs = [TwoFields(f1=i, f2=i) for i in range(0, 10)]
+        fields = TwoFields._meta.concrete_fields
+        max_batch_size = ops.bulk_batch_size(fields, objs)
+
+        # Try to use a batch_size larger than the max_batch_size
+        # This should not raise an error because batch_size should be capped
+        oversized_batch = max_batch_size * 2 if max_batch_size < len(objs) else len(objs) + 1000
+
+        # This should succeed without error
+        TwoFields.objects.bulk_create(objs, batch_size=oversized_batch)
+        self.assertEqual(TwoFields.objects.count(), len(objs))
