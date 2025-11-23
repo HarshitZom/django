@@ -54,6 +54,20 @@ class EmptySitemap(Sitemap):
     location = "/location/"
 
 
+class EmptySitemapCallableLastmod(Sitemap):
+    """Empty sitemap with callable lastmod to test ValueError handling."""
+
+    changefreq = "never"
+    priority = 0.5
+    location = "/location/"
+
+    def items(self):
+        return []
+
+    def lastmod(self, obj):
+        return datetime(2013, 3, 13, 10, 0, 0)
+
+
 class FixedLastmodSitemap(SimpleSitemap):
     lastmod = datetime(2013, 3, 13, 10, 0, 0)
 
@@ -168,6 +182,10 @@ simple_sitemaps_paged = {
 
 empty_sitemaps = {
     "empty": EmptySitemap,
+}
+
+empty_sitemap_callable_lastmod = {
+    "empty-callable": EmptySitemapCallableLastmod,
 }
 
 fixed_lastmod_sitemaps = {
@@ -422,6 +440,16 @@ urlpatterns = [
         views.index,
         {"sitemaps": generic_sitemaps_lastmod},
         name="django.contrib.sitemaps.views.index",
+    ),
+    path(
+        "empty-callable-lastmod/index.xml",
+        views.index,
+        {"sitemaps": empty_sitemap_callable_lastmod},
+    ),
+    path(
+        "empty-callable-lastmod/sitemap.xml",
+        views.sitemap,
+        {"sitemaps": empty_sitemap_callable_lastmod},
     ),
 ]
 

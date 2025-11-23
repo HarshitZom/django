@@ -507,6 +507,34 @@ class HTTPSitemapTests(SitemapTestsBase):
         self.assertXMLEqual(index_response.content.decode(), expected_content_index)
         self.assertXMLEqual(sitemap_response.content.decode(), expected_content_sitemap)
 
+    def test_empty_sitemap_with_callable_lastmod(self):
+        """
+        An empty sitemap with callable lastmod should not raise ValueError.
+        The sitemapindex should omit lastmod and the sitemap should render
+        without errors.
+        """
+        # Test the index view
+        index_response = self.client.get("/empty-callable-lastmod/index.xml")
+        self.assertEqual(index_response.status_code, 200)
+        self.assertNotContains(index_response, "<lastmod>")
+        expected_content_index = """<?xml version="1.0" encoding="UTF-8"?>
+        <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <sitemap><loc>http://example.com/simple/sitemap-empty-callable.xml</loc></sitemap>
+        </sitemapindex>
+        """
+        self.assertXMLEqual(index_response.content.decode(), expected_content_index)
+
+        # Test the sitemap view
+        sitemap_response = self.client.get("/empty-callable-lastmod/sitemap.xml")
+        self.assertEqual(sitemap_response.status_code, 200)
+        expected_content_sitemap = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n\n'
+            "</urlset>"
+        )
+        self.assertXMLEqual(sitemap_response.content.decode(), expected_content_sitemap)
+
 
 # RemovedInDjango50Warning
 class DeprecatedTests(SitemapTestsBase):
