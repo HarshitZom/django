@@ -508,6 +508,67 @@ class ResolverTests(SimpleTestCase):
         self.assertNotEqual(resolver._reverse_dict, {})
 
 
+@override_settings(ROOT_URLCONF='urlpatterns_reverse.urls')
+class GetResolverCachingTests(SimpleTestCase):
+    """
+    Tests for get_resolver() caching optimization (#XXXXX).
+
+    Verifies that get_resolver() doesn't create multiple URLResolver instances
+    when called with None vs settings.ROOT_URLCONF.
+    """
+
+    def test_get_resolver_with_none_uses_same_cache_as_root_urlconf(self):
+        """
+        get_resolver(None) and get_resolver(settings.ROOT_URLCONF) should
+        return the same cached URLResolver instance to avoid duplicate
+        expensive _populate() calls.
+        """
+        from django.urls import clear_url_caches
+        from django.urls.base import get_urlconf, set_urlconf
+
+        # Clear all URL caches to start fresh
+        clear_url_caches()
+
+        # First call with None (typical at import time before request handling)
+        resolver1 = get_resolver(None)
+
+        # Second call with ROOT_URLCONF (typical after set_urlconf is called)
+        resolver2 = get_resolver(settings.ROOT_URLCONF)
+
+        # They should be the exact same instance
+        self.assertIs(resolver1, resolver2)
+
+    def test_get_resolver_caching_with_set_urlconf(self):
+        """
+        Verify that get_resolver() properly uses cache even when set_urlconf
+        is called, which is the typical request handling flow.
+        """
+        from django.urls import clear_url_caches
+        from django.urls.base import get_urlconf, set_urlconf
+
+        # Clear all URL caches to start fresh
+        clear_url_caches()
+
+        # Simulate import-time call (before set_urlconf)
+        original_urlconf = get_urlconf()
+        resolver_before = get_resolver(None)
+
+        # Simulate request handling: set_urlconf is called
+        set_urlconf(settings.ROOT_URLCONF)
+
+        # Now get_urlconf() returns ROOT_URLCONF
+        self.assertEqual(get_urlconf(), settings.ROOT_URLCONF)
+
+        # Get resolver again - should use same cache
+        resolver_after = get_resolver(get_urlconf())
+
+        # Should be the exact same instance - no duplicate _populate() calls
+        self.assertIs(resolver_before, resolver_after)
+
+        # Restore original state
+        set_urlconf(original_urlconf)
+
+
 @override_settings(ROOT_URLCONF='urlpatterns_reverse.reverse_lazy_urls')
 class ReverseLazyTest(TestCase):
 

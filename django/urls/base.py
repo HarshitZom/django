@@ -91,8 +91,9 @@ reverse_lazy = lazy(reverse, str)
 
 
 def clear_url_caches():
+    from .resolvers import _get_cached_resolver
     get_callable.cache_clear()
-    get_resolver.cache_clear()
+    _get_cached_resolver.cache_clear()
     get_ns_resolver.cache_clear()
 
 
