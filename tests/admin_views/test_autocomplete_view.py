@@ -293,6 +293,52 @@ class AutocompleteJsonViewTests(AdminViewBasicTestCase):
             'pagination': {'more': False},
         })
 
+    def test_serialize_result(self):
+        """serialize_result() generates the autocomplete result dictionary."""
+        q = Question.objects.create(question='Is this a question?')
+        request = self.factory.get(self.url, {'term': 'is', **self.opts})
+        request.user = self.superuser
+        response = AutocompleteJsonView.as_view(**self.as_view_args)(request)
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content.decode('utf-8'))
+        self.assertEqual(data['results'], [{'id': str(q.pk), 'text': q.question}])
+
+    def test_serialize_result_custom_subclass(self):
+        """serialize_result() can be overridden to add extra fields."""
+        q = Question.objects.create(question='Is this a question?')
+
+        class CustomAutocompleteJsonView(AutocompleteJsonView):
+            def serialize_result(self, obj, to_field_name):
+                result = super().serialize_result(obj, to_field_name)
+                return {**result, 'extra_field': 'extra_value'}
+
+        request = self.factory.get(self.url, {'term': 'is', **self.opts})
+        request.user = self.superuser
+        response = CustomAutocompleteJsonView.as_view(**self.as_view_args)(request)
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content.decode('utf-8'))
+        self.assertEqual(data, {
+            'results': [{'id': str(q.pk), 'text': q.question, 'extra_field': 'extra_value'}],
+            'pagination': {'more': False},
+        })
+
+    def test_serialize_result_custom_with_model_attributes(self):
+        """serialize_result() can access model instance attributes."""
+        q = Question.objects.create(question='Is this a question?')
+
+        class CustomAutocompleteJsonView(AutocompleteJsonView):
+            def serialize_result(self, obj, to_field_name):
+                result = super().serialize_result(obj, to_field_name)
+                # Add the model's verbose name as an extra field
+                return {**result, 'model_name': obj._meta.verbose_name}
+
+        request = self.factory.get(self.url, {'term': 'is', **self.opts})
+        request.user = self.superuser
+        response = CustomAutocompleteJsonView.as_view(**self.as_view_args)(request)
+        self.assertEqual(response.status_code, 200)
+        data = json.loads(response.content.decode('utf-8'))
+        self.assertEqual(data['results'][0]['model_name'], 'question')
+
 
 @override_settings(ROOT_URLCONF='admin_views.urls')
 class SeleniumTests(AdminSeleniumTestCase):
