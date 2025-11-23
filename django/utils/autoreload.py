@@ -220,6 +220,10 @@ def get_child_arguments():
     py_script = Path(sys.argv[0])
 
     args = [sys.executable] + ['-W%s' % o for o in sys.warnoptions]
+    # Add -X options from sys._xoptions for CPython implementation-specific options
+    # like -X utf8, -X dev, etc. See https://docs.python.org/3/library/sys.html#sys._xoptions
+    args += ['-X%s' % opt if value is True else '-X%s=%s' % (opt, value)
+             for opt, value in getattr(sys, '_xoptions', {}).items()]
     # __spec__ is set when the server was started with the `-m` option,
     # see https://docs.python.org/3/reference/import.html#main-spec
     # __spec__ may not exist, e.g. when running in a Conda env.

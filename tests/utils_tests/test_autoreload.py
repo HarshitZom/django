@@ -235,6 +235,51 @@ class TestChildArguments(SimpleTestCase):
         with self.assertRaisesMessage(RuntimeError, msg):
             autoreload.get_child_arguments()
 
+    @mock.patch('__main__.__spec__', None)
+    @mock.patch('sys.argv', [__file__, 'runserver'])
+    @mock.patch('sys.warnoptions', [])
+    def test_xoptions(self):
+        with mock.patch.object(sys, '_xoptions', {'utf8': True}):
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, '-Xutf8', __file__, 'runserver']
+            )
+
+    @mock.patch('__main__.__spec__', None)
+    @mock.patch('sys.argv', [__file__, 'runserver'])
+    @mock.patch('sys.warnoptions', [])
+    def test_xoptions_with_value(self):
+        with mock.patch.object(sys, '_xoptions', {'faulthandler': True, 'importtime': True}):
+            result = autoreload.get_child_arguments()
+            self.assertEqual(result[0], sys.executable)
+            self.assertIn('-Xfaulthandler', result)
+            self.assertIn('-Ximporttime', result)
+            self.assertEqual(result[-2], __file__)
+            self.assertEqual(result[-1], 'runserver')
+
+    @mock.patch('__main__.__spec__', None)
+    @mock.patch('sys.argv', [__file__, 'runserver'])
+    @mock.patch('sys.warnoptions', ['error'])
+    def test_warnoptions_and_xoptions(self):
+        with mock.patch.object(sys, '_xoptions', {'utf8': True, 'dev': True}):
+            result = autoreload.get_child_arguments()
+            self.assertEqual(result[0], sys.executable)
+            self.assertEqual(result[1], '-Werror')
+            self.assertIn('-Xutf8', result)
+            self.assertIn('-Xdev', result)
+            self.assertEqual(result[-2], __file__)
+            self.assertEqual(result[-1], 'runserver')
+
+    @mock.patch.dict(sys.modules, {'__main__': django.__main__})
+    @mock.patch('sys.argv', [django.__main__.__file__, 'runserver'])
+    @mock.patch('sys.warnoptions', [])
+    def test_xoptions_with_module(self):
+        with mock.patch.object(sys, '_xoptions', {'utf8': True}):
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, '-Xutf8', '-m', 'django', 'runserver']
+            )
+
     @mock.patch('sys.argv', [__file__, 'runserver'])
     @mock.patch('sys.warnoptions', [])
     def test_module_no_spec(self):
@@ -499,6 +544,22 @@ class RestartWithReloaderTests(SimpleTestCase):
                 autoreload.restart_with_reloader()
             self.assertEqual(mock_call.call_count, 1)
             self.assertEqual(mock_call.call_args[0][0], [self.executable, '-Wall', '-m', 'django'] + argv[1:])
+
+    def test_xoptions_passed(self):
+        """Test that -X options are passed through restart_with_reloader."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            script = Path(temp_dir) / 'manage.py'
+            script.touch()
+            argv = [str(script), 'runserver']
+            mock_call = self.patch_autoreload(argv)
+            with mock.patch.object(sys, '_xoptions', {'utf8': True}):
+                with mock.patch('__main__.__spec__', None):
+                    autoreload.restart_with_reloader()
+            self.assertEqual(mock_call.call_count, 1)
+            self.assertEqual(
+                mock_call.call_args[0][0],
+                [self.executable, '-Wall', '-Xutf8'] + argv,
+            )
 
 
 class ReloaderTests(SimpleTestCase):
