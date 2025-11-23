@@ -1518,6 +1518,27 @@ class FormattingTests(SimpleTestCase):
         with translation.override("de", deactivate=True):
             self.assertEqual(".", get_format("DECIMAL_SEPARATOR", lang="en"))
 
+    def test_get_format_with_lazy_format_type(self):
+        """
+        get_format should handle lazy strings (e.g., from gettext_lazy).
+        Regression test for #20296 where date filter with lazy format
+        string raised TypeError: getattr(): attribute name must be string.
+        """
+        # Test get_format directly with lazy string
+        lazy_date_format = gettext_lazy("DATE_FORMAT")
+        result = get_format(lazy_date_format)
+        # Should not raise TypeError and should return the DATE_FORMAT value
+        self.assertIsNotNone(result)
+
+        # Test date filter with lazy format string in template
+        template = Template('{{ d|date:format }}')
+        context = Context({
+            'd': datetime.date(2009, 12, 31),
+            'format': gettext_lazy('Y-m-d')
+        })
+        output = template.render(context)
+        self.assertEqual(output, '2009-12-31')
+
     def test_localize_templatetag_and_filter(self):
         """
         Test the {% localize %} templatetag and the localize/unlocalize filters.
