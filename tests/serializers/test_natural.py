@@ -3,6 +3,7 @@ from django.db import connection
 from django.test import TestCase
 
 from .models import (
+    Book,
     Child,
     FKAsPKNoNaturalKey,
     FKDataNaturalKey,
@@ -15,6 +16,58 @@ from .tests import register_tests
 
 class NaturalKeySerializerTests(TestCase):
     pass
+
+
+class NaturalKeySerializerMultiDbTests(TestCase):
+    databases = {"default", "other"}
+
+    def test_dependency_natural_key_on_non_default_database(self):
+        """
+        Test that deserialization works on non-default database when natural
+        keys have dependencies (foreign keys to other models with natural keys).
+        The natural_key() method accesses the foreign key, which should query
+        the correct database.
+        Regression test for #xxxxx.
+        """
+        # Create objects in the 'other' database only
+        author = NaturalKeyAnchor.objects.using("other").create(data="Tolkien")
+        book = Book.objects.using("other").create(title="The Hobbit", author=author)
+
+        # Serialize the objects with natural keys
+        serialized_data = serializers.serialize(
+            "json",
+            [author, book],
+            use_natural_foreign_keys=True,
+            use_natural_primary_keys=True,
+        )
+
+        # Delete the objects
+        book.delete()
+        author.delete()
+
+        # Verify objects don't exist in either database
+        self.assertFalse(
+            NaturalKeyAnchor.objects.using("other").filter(data="Tolkien").exists()
+        )
+        self.assertFalse(
+            NaturalKeyAnchor.objects.using("default").filter(data="Tolkien").exists()
+        )
+
+        # Deserialize into the 'other' database
+        # This should not fail even though the author doesn't exist in 'default'
+        for obj in serializers.deserialize("json", serialized_data, using="other"):
+            obj.save(using="other")
+
+        # Verify the objects were recreated correctly in 'other' database
+        restored_author = NaturalKeyAnchor.objects.using("other").get(data="Tolkien")
+        restored_book = Book.objects.using("other").get(title="The Hobbit")
+        self.assertEqual(restored_book.author.data, "Tolkien")
+
+        # Ensure objects don't exist in default database
+        self.assertFalse(
+            NaturalKeyAnchor.objects.using("default").filter(data="Tolkien").exists()
+        )
+        self.assertFalse(Book.objects.using("default").exists())
 
 
 def natural_key_serializer_test(self, format):

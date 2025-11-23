@@ -23,6 +23,33 @@ class FKDataNaturalKey(models.Model):
     data = models.ForeignKey(NaturalKeyAnchor, models.SET_NULL, null=True)
 
 
+class BookManager(models.Manager):
+    def get_by_natural_key(self, title, author_data):
+        return self.get(title=title, author__data=author_data)
+
+
+class Book(models.Model):
+    """
+    A model with a natural key that depends on a foreign key's natural key.
+    This tests the case where natural_key() accesses self.author.natural_key().
+    """
+
+    title = models.CharField(max_length=100)
+    author = models.ForeignKey(NaturalKeyAnchor, models.CASCADE, related_name="books")
+
+    objects = BookManager()
+
+    class Meta:
+        unique_together = [["title", "author"]]
+
+    def natural_key(self):
+        # This accesses self.author, which triggers a database query
+        # if author is not already loaded
+        return (self.title,) + self.author.natural_key()
+
+    natural_key.dependencies = ["serializers.NaturalKeyAnchor"]
+
+
 class NaturalKeyThing(models.Model):
     key = models.CharField(max_length=100, unique=True)
     other_thing = models.ForeignKey(

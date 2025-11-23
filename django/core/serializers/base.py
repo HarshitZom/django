@@ -336,7 +336,12 @@ def build_instance(Model, data, db):
         and hasattr(default_manager, "get_by_natural_key")
         and hasattr(Model, "natural_key")
     ):
-        natural_key = Model(**data).natural_key()
+        # Create a temporary instance to call natural_key()
+        # Set the database in the instance's state so foreign key access
+        # uses the correct database
+        obj = Model(**data)
+        obj._state.db = db
+        natural_key = obj.natural_key()
         try:
             data[Model._meta.pk.attname] = Model._meta.pk.to_python(
                 default_manager.db_manager(db).get_by_natural_key(*natural_key).pk
