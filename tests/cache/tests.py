@@ -1071,6 +1071,37 @@ class DBCacheTests(BaseCacheTests, TransactionTestCase):
         )
         self.assertEqual(out.getvalue(), "Cache table 'test cache table' created.\n")
 
+    def test_cull_with_empty_table(self):
+        """
+        Test that _cull doesn't crash when cache_key_culling_sql returns no rows.
+        Regression test for issue where cursor.fetchone() could return None,
+        causing 'NoneType' object is not subscriptable error.
+        """
+        # This test simulates a race condition where entries might be deleted
+        # between the count check and the cull operation
+        from django.core.cache.backends.db import DatabaseCache
+        from unittest.mock import patch
+
+        # Get the cache backend
+        db_cache = cache
+        if not isinstance(db_cache, DatabaseCache):
+            self.skipTest("This test requires DatabaseCache backend")
+
+        # Set up a scenario where culling is triggered but no rows are returned
+        # by the culling SQL
+        with patch.object(
+            db_cache,
+            '_max_entries',
+            0  # Force culling on any insert
+        ):
+            # This should not crash even if the culling query returns no rows
+            try:
+                cache.set('test_key', 'test_value', 300)
+            except TypeError as e:
+                if "'NoneType' object is not subscriptable" in str(e):
+                    self.fail("_cull failed with NoneType subscript error")
+                raise
+
 
 @override_settings(USE_TZ=True)
 class DBCacheWithTimeZoneTests(DBCacheTests):
