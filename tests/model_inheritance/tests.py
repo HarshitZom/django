@@ -18,10 +18,13 @@ from .models import (
     ParkingLot,
     Place,
     Post,
+    Profile,
+    ProfileBase,
     Restaurant,
     Student,
     SubBase,
     Supplier,
+    TimelineBase,
     Title,
     Worker,
 )
@@ -291,6 +294,50 @@ class ModelInheritanceTests(TestCase):
             foo = models.IntegerField()
 
         self.assertEqual(type(MethodOverride.foo), DeferredAttribute)
+
+    def test_multiple_inheritance_update(self):
+        """
+        Test that update queries work correctly with multiple inheritance,
+        ensuring that updates to parent fields use the correct primary keys.
+        """
+        # Create instances in the parent tables
+        ProfileBase.objects.create(field_base=100)
+        ProfileBase.objects.create(field_base=101)
+        TimelineBase.objects.create(field_timeline=200)
+        TimelineBase.objects.create(field_timeline=201)
+
+        # Create instances in the child table
+        profile1 = Profile.objects.create(field_base=0, field_timeline=0)
+        profile2 = Profile.objects.create(field_base=1, field_timeline=1)
+
+        # Update a field from the second parent (TimelineBase)
+        updated_count = Profile.objects.update(field_timeline=55)
+        self.assertEqual(updated_count, 2)
+
+        # Verify that the child instances were updated
+        profile1.refresh_from_db()
+        profile2.refresh_from_db()
+        self.assertEqual(profile1.field_timeline, 55)
+        self.assertEqual(profile2.field_timeline, 55)
+
+        # Verify that the parent ProfileBase instances were NOT affected
+        self.assertSequenceEqual(
+            ProfileBase.objects.filter(base_id__in=[1, 2]).values_list('field_base', flat=True),
+            [100, 101]
+        )
+
+        # Verify that the parent TimelineBase instances (created separately) were NOT affected
+        self.assertSequenceEqual(
+            TimelineBase.objects.filter(timeline_id__in=[1, 2]).values_list('field_timeline', flat=True),
+            [200, 201]
+        )
+
+        # Verify that only the correct TimelineBase rows (linked to Profile instances) were updated
+        # The Profile instances have their own timeline_id values (likely 3 and 4)
+        updated_timeline_values = TimelineBase.objects.filter(
+            timeline_id__in=[profile1.timeline_id, profile2.timeline_id]
+        ).values_list('field_timeline', flat=True)
+        self.assertSequenceEqual(updated_timeline_values, [55, 55])
 
 
 class ModelInheritanceDataTests(TestCase):

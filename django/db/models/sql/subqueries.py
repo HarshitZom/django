@@ -61,11 +61,13 @@ class UpdateQuery(Query):
         """
         self.values = []
         self.related_ids = None
+        self.related_parent_ids = {}
         self.related_updates = {}
 
     def clone(self):
         obj = super().clone()
         obj.related_updates = self.related_updates.copy()
+        obj.related_parent_ids = self.related_parent_ids.copy()
         return obj
 
     def update_batch(self, pk_list, values, using):
@@ -134,7 +136,11 @@ class UpdateQuery(Query):
             query = UpdateQuery(model)
             query.values = values
             if self.related_ids is not None:
-                query.add_filter("pk__in", self.related_ids)
+                # Use parent-specific IDs for multiple inheritance support
+                if hasattr(self, 'related_parent_ids') and model in self.related_parent_ids:
+                    query.add_filter("pk__in", self.related_parent_ids[model])
+                else:
+                    query.add_filter("pk__in", self.related_ids)
             result.append(query)
         return result
 

@@ -182,3 +182,18 @@ class Child(Parent):
 
 class GrandChild(Child):
     pass
+
+
+# Multiple inheritance models for testing update queries
+class ProfileBase(models.Model):
+    base_id = models.AutoField(primary_key=True)
+    field_base = models.IntegerField()
+
+
+class TimelineBase(models.Model):
+    timeline_id = models.AutoField(primary_key=True)
+    field_timeline = models.IntegerField()
+
+
+class Profile(ProfileBase, TimelineBase):
+    pass

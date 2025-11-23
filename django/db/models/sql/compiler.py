@@ -1836,7 +1836,21 @@ class SQLUpdateCompiler(SQLCompiler):
         query.clear_ordering(force=True)
         query.extra = {}
         query.select = []
-        query.add_fields([query.get_meta().pk.name])
+
+        # Collect parent link fields for multiple inheritance support
+        meta = query.get_meta()
+        fields_to_select = [meta.pk.name]
+        parent_link_fields = []
+
+        if self.query.related_updates:
+            # For each parent model that needs updating, get its parent link field
+            for parent_model in self.query.related_updates.keys():
+                parent_link = meta.get_ancestor_link(parent_model)
+                if parent_link:
+                    parent_link_fields.append(parent_link)
+                    fields_to_select.append(parent_link.name)
+
+        query.add_fields(fields_to_select)
         super().pre_sql_setup()
 
         must_pre_select = (
@@ -1851,10 +1865,19 @@ class SQLUpdateCompiler(SQLCompiler):
             # don't want them to change), or the db backend doesn't support
             # selecting from the updating table (e.g. MySQL).
             idents = []
+            parent_idents = {parent_link.remote_field.model: [] for parent_link in parent_link_fields}
+
             for rows in query.get_compiler(self.using).execute_sql(MULTI):
-                idents.extend(r[0] for r in rows)
+                for row in rows:
+                    idents.append(row[0])
+                    # Collect parent link values for each parent model
+                    for i, parent_link in enumerate(parent_link_fields, start=1):
+                        parent_idents[parent_link.remote_field.model].append(row[i])
+
             self.query.add_filter("pk__in", idents)
             self.query.related_ids = idents
+            # Store parent-specific IDs for use in related updates
+            self.query.related_parent_ids = parent_idents
         else:
             # The fast path. Filters and updates in one query.
             self.query.add_filter("pk__in", query)
