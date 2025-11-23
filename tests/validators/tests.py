@@ -513,6 +513,102 @@ class TestValidatorEquality(TestCase):
         )
 
 
+class TestValueInErrorMessage(SimpleTestCase):
+    """
+    Test that validators pass 'value' parameter to ValidationError,
+    allowing custom error messages to include the provided value.
+    """
+
+    def test_regex_validator_value_in_message(self):
+        """RegexValidator should include value in ValidationError params."""
+        validator = RegexValidator(regex=r'^\d+$', message='"%(value)s" is not a valid number.')
+        with self.assertRaisesMessage(ValidationError, '"abc" is not a valid number.'):
+            validator('abc')
+
+    def test_email_validator_value_in_message(self):
+        """EmailValidator should include value in ValidationError params."""
+        validator = EmailValidator(message='"%(value)s" is not a valid email address.')
+        with self.assertRaisesMessage(ValidationError, '"blah" is not a valid email address.'):
+            validator('blah')
+
+    def test_url_validator_value_in_message(self):
+        """URLValidator should include value in ValidationError params."""
+        validator = URLValidator(message='"%(value)s" is not a valid URL.')
+        with self.assertRaisesMessage(ValidationError, '"not-a-url" is not a valid URL.'):
+            validator('not-a-url')
+
+    def test_ipv4_validator_value_in_message(self):
+        """validate_ipv4_address should allow value in custom message."""
+        # We need to create a custom validator that uses the value param
+        from django.core.validators import RegexValidator
+        from django.utils.translation import gettext_lazy as _
+
+        def custom_ipv4_validator(value):
+            from django.core.validators import validate_ipv4_address
+            from django.core.exceptions import ValidationError
+            try:
+                validate_ipv4_address(value)
+            except ValidationError as e:
+                # The ValidationError should have params with 'value'
+                self.assertIn('value', e.params)
+                self.assertEqual(e.params['value'], value)
+                raise
+
+        with self.assertRaises(ValidationError):
+            custom_ipv4_validator('999.999.999.999')
+
+    def test_ipv6_validator_value_in_message(self):
+        """validate_ipv6_address should allow value in custom message."""
+        def custom_ipv6_validator(value):
+            from django.core.validators import validate_ipv6_address
+            from django.core.exceptions import ValidationError
+            try:
+                validate_ipv6_address(value)
+            except ValidationError as e:
+                # The ValidationError should have params with 'value'
+                self.assertIn('value', e.params)
+                self.assertEqual(e.params['value'], value)
+                raise
+
+        with self.assertRaises(ValidationError):
+            custom_ipv6_validator('invalid::ipv6::address')
+
+    def test_ipv46_validator_value_in_message(self):
+        """validate_ipv46_address should allow value in custom message."""
+        def custom_ipv46_validator(value):
+            from django.core.validators import validate_ipv46_address
+            from django.core.exceptions import ValidationError
+            try:
+                validate_ipv46_address(value)
+            except ValidationError as e:
+                # The ValidationError should have params with 'value'
+                self.assertIn('value', e.params)
+                self.assertEqual(e.params['value'], value)
+                raise
+
+        with self.assertRaises(ValidationError):
+            custom_ipv46_validator('invalid-ip')
+
+    def test_prohibit_null_characters_validator_value_in_message(self):
+        """ProhibitNullCharactersValidator should include value in ValidationError params."""
+        validator = ProhibitNullCharactersValidator(message='Value "%(value)s" contains null characters.')
+        with self.assertRaises(ValidationError) as cm:
+            validator('test\x00string')
+        # The error message should contain the value with the null character
+        self.assertIn('test', str(cm.exception))
+        self.assertIn('string', str(cm.exception))
+
+    def test_slug_validator_value_in_message(self):
+        """validate_slug (a RegexValidator instance) should include value in ValidationError params."""
+        from django.core.validators import RegexValidator
+        validator = RegexValidator(
+            regex=r'^[-a-zA-Z0-9_]+\Z',
+            message='"%(value)s" is not a valid slug.',
+        )
+        with self.assertRaisesMessage(ValidationError, '"invalid slug!" is not a valid slug.'):
+            validator('invalid slug!')
+
+
 class DeprecationTests(SimpleTestCase):
     @ignore_warnings(category=RemovedInDjango41Warning)
     def test_whitelist(self):
