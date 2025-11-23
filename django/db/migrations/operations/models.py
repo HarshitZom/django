@@ -320,11 +320,18 @@ class RenameModel(ModelOperation):
         new_model = to_state.apps.get_model(app_label, self.new_name)
         if self.allow_migrate_model(schema_editor.connection.alias, new_model):
             old_model = from_state.apps.get_model(app_label, self.old_name)
+            # If the db_table is the same, the operation is a noop.
+            old_db_table = old_model._meta.db_table
+            new_db_table = new_model._meta.db_table
+            if (old_db_table == new_db_table or
+                (schema_editor.connection.features.ignores_table_name_case and
+                 old_db_table.lower() == new_db_table.lower())):
+                return
             # Move the main table
             schema_editor.alter_db_table(
                 new_model,
-                old_model._meta.db_table,
-                new_model._meta.db_table,
+                old_db_table,
+                new_db_table,
             )
             # Alter the fields pointing to us
             for related_object in old_model._meta.related_objects:

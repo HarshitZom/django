@@ -891,6 +891,58 @@ class OperationTests(OperationTestBase):
         ponyrider = PonyRider.objects.create()
         ponyrider.riders.add(jockey)
 
+    def test_rename_model_with_db_table_noop(self):
+        """
+        RenameModel is a no-op when the model has db_table defined in Meta
+        and the table name doesn't change.
+        """
+        app_label = 'test_rmwdtn'
+        table_name = 'my_custom_table'
+        project_state = self.apply_operations(app_label, ProjectState(), operations=[
+            migrations.CreateModel('Pony', fields=[
+                ('id', models.AutoField(primary_key=True)),
+                ('pink', models.IntegerField(default=3)),
+            ], options={'db_table': table_name}),
+            migrations.CreateModel('Rider', fields=[
+                ('id', models.AutoField(primary_key=True)),
+                ('pony', models.ForeignKey('test_rmwdtn.Pony', models.CASCADE)),
+            ]),
+        ])
+        # Verify initial state
+        self.assertTableExists(table_name)
+        self.assertTableNotExists('test_rmwdtn_horse')
+        if connection.features.supports_foreign_keys:
+            self.assertFKExists('test_rmwdtn_rider', ['pony_id'], (table_name, 'id'))
+        # Track SQL queries to ensure RenameModel doesn't execute anything
+        with CaptureQueriesContext(connection) as captured_queries:
+            new_state = self.apply_operations(app_label, project_state, operations=[
+                migrations.RenameModel('Pony', 'Horse'),
+            ], atomic=False)
+            # Verify that no SQL was executed (operation should be a no-op)
+            # We filter out transaction control and database configuration queries
+            ddl_queries = [
+                q for q in captured_queries.captured_queries
+                if not any(keyword in q['sql'].upper() for keyword in [
+                    'SAVEPOINT', 'RELEASE', 'BEGIN', 'COMMIT', 'SET ',
+                    'PRAGMA FOREIGN_KEYS', 'PRAGMA FOREIGN_KEY_CHECK'
+                ])
+            ]
+            self.assertEqual(len(ddl_queries), 0,
+                           f"RenameModel should be a no-op when db_table is set, but executed: {ddl_queries}")
+        # Verify state was updated
+        self.assertNotIn((app_label, 'pony'), new_state.models)
+        self.assertIn((app_label, 'horse'), new_state.models)
+        # Verify table name remains unchanged
+        self.assertTableExists(table_name)
+        self.assertTableNotExists('test_rmwdtn_horse')
+        # Verify foreign key still points to the correct table
+        if connection.features.supports_foreign_keys:
+            self.assertFKExists('test_rmwdtn_rider', ['pony_id'], (table_name, 'id'))
+        # Test that we can still query the renamed model
+        Horse = new_state.apps.get_model(app_label, 'Horse')
+        Horse.objects.create(pink=5)
+        self.assertEqual(Horse.objects.count(), 1)
+
     def test_add_field(self):
         """
         Tests the AddField operation.
