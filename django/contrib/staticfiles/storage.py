@@ -221,6 +221,9 @@ class HashedFilesMixin:
         # where to store the new paths
         hashed_files = {}
 
+        # Track the final result for each original file to avoid yielding duplicates
+        final_results = {}
+
         # build a list of adjustable files
         adjustable_paths = [
             path for path in paths
@@ -229,21 +232,37 @@ class HashedFilesMixin:
         # Do a single pass first. Post-process all files once, then repeat for
         # adjustable files.
         for name, hashed_name, processed, _ in self._post_process(paths, adjustable_paths, hashed_files):
-            yield name, hashed_name, processed
+            # Store the result but don't yield yet for adjustable files
+            # However, yield exceptions immediately
+            if isinstance(processed, Exception):
+                yield name, hashed_name, processed
+            elif name not in adjustable_paths:
+                yield name, hashed_name, processed
+            else:
+                final_results[name] = (hashed_name, processed)
 
         paths = {path: paths[path] for path in adjustable_paths}
 
         for i in range(self.max_post_process_passes):
             substitutions = False
             for name, hashed_name, processed, subst in self._post_process(paths, adjustable_paths, hashed_files):
-                yield name, hashed_name, processed
-                substitutions = substitutions or subst
+                # Yield exceptions immediately
+                if isinstance(processed, Exception):
+                    yield name, hashed_name, processed
+                else:
+                    # Update the final result for this file
+                    final_results[name] = (hashed_name, processed)
+                    substitutions = substitutions or subst
 
             if not substitutions:
                 break
 
         if substitutions:
             yield 'All', None, RuntimeError('Max post-process passes exceeded.')
+
+        # Yield the final result for each adjustable file only once
+        for name, (hashed_name, processed) in final_results.items():
+            yield name, hashed_name, processed
 
         # Store the processed paths
         self.hashed_files.update(hashed_files)

@@ -386,6 +386,41 @@ class TestCollectionManifestStorage(TestHashedFiles, CollectionTestCase):
             2,
         )
 
+    def test_post_process_no_duplicate_yields(self):
+        """
+        Post-processing should only yield each original file once, even when
+        multiple passes are performed for adjustable files.
+        """
+        # Track all yielded files
+        yielded_files = []
+
+        # Collect static files and capture what's yielded
+        collectstatic_args = {
+            'interactive': False,
+            'verbosity': 0,
+            'link': False,
+            'clear': False,
+            'dry_run': False,
+            'ignore_patterns': [],
+            'use_default_ignore_patterns': True,
+            'post_process': True,
+        }
+        collectstatic_cmd = CollectstaticCommand()
+        collectstatic_cmd.set_options(**collectstatic_args)
+        stats = collectstatic_cmd.collect()
+
+        # Check that each file appears only once in post_processed list
+        post_processed = stats['post_processed']
+        unique_files = set(post_processed)
+
+        # The number of unique files should equal the total count
+        self.assertEqual(
+            len(post_processed),
+            len(unique_files),
+            msg=f"Some files were yielded multiple times. Duplicates: "
+                f"{[f for f in post_processed if post_processed.count(f) > 1]}"
+        )
+
 
 @override_settings(STATICFILES_STORAGE='staticfiles_tests.storage.NoneHashStorage')
 class TestCollectionNoneHashStorage(CollectionTestCase):
