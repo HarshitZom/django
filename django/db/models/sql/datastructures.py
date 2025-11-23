@@ -162,8 +162,9 @@ class Join:
         return hash(self.identity)
 
     def equals(self, other):
-        # Ignore filtered_relation in equality check.
-        return self.identity[:-1] == other.identity[:-1]
+        # Include filtered_relation in equality check to allow multiple
+        # FilteredRelation with different conditions on the same relation.
+        return self.identity == other.identity
 
     def demote(self):
         new = self.relabeled_clone({})

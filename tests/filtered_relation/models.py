@@ -117,3 +117,28 @@ class BookDailySales(models.Model):
     currency = models.ForeignKey(Currency, models.CASCADE)
     seller = models.ForeignKey(Seller, models.CASCADE)
     sales = models.DecimalField(max_digits=10, decimal_places=2)
+
+
+class PriceZone(models.Model):
+    """Model to test multiple FilteredRelations on same relation with different filters."""
+
+    name = models.CharField(max_length=100)
+
+
+class Product(models.Model):
+    """Model to test multiple FilteredRelations on same relation with different filters."""
+
+    name = models.CharField(max_length=100)
+
+
+class ProductPrice(models.Model):
+    """Model to test multiple FilteredRelations on same relation with different filters."""
+
+    product = models.ForeignKey(
+        Product, models.CASCADE, related_name="prices", related_query_name="price"
+    )
+    zone = models.ForeignKey(
+        PriceZone, models.CASCADE, null=True, blank=True, related_name="prices"
+    )
+    is_all = models.BooleanField(default=False)
+    price = models.DecimalField(max_digits=10, decimal_places=2)

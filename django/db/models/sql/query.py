@@ -804,14 +804,19 @@ class Query(BaseExpression):
             return alias, False
 
         # Create a new alias for this table.
-        if alias_list:
+        if filtered_relation is not None:
+            # Always use the FilteredRelation's alias when provided.
+            alias = filtered_relation.alias
+        elif alias_list:
+            # Generate a new alias for subsequent joins to the same table.
             alias = "%s%d" % (self.alias_prefix, len(self.alias_map) + 1)
-            alias_list.append(alias)
         else:
             # The first occurrence of a table uses the table name directly.
-            alias = (
-                filtered_relation.alias if filtered_relation is not None else table_name
-            )
+            alias = table_name
+
+        if alias_list:
+            alias_list.append(alias)
+        else:
             self.table_map[table_name] = [alias]
         self.alias_refcount[alias] = 1
         return alias, True
@@ -1542,7 +1547,7 @@ class Query(BaseExpression):
         return target_clause, needed_inner
 
     def build_filtered_relation_q(
-        self, q_object, reuse, branch_negated=False, current_negated=False
+        self, q_object, reuse, branch_negated=False, current_negated=False, filtered_relation=None
     ):
         """Add a FilteredRelation object to the current filter."""
         connector = q_object.connector
@@ -1556,8 +1561,19 @@ class Query(BaseExpression):
                     reuse=reuse,
                     branch_negated=branch_negated,
                     current_negated=current_negated,
+                    filtered_relation=filtered_relation,
                 )
             else:
+                # Preprocess the lookup to replace the relation_name prefix
+                # with a reference to the filtered relation's alias.
+                if filtered_relation:
+                    lookup_parts = child[0].split(LOOKUP_SEP)
+                    relation_parts = filtered_relation.relation_name.split(LOOKUP_SEP)
+                    # Check if the lookup starts with the relation_name
+                    if lookup_parts[:len(relation_parts)] == relation_parts:
+                        # Replace relation_name with the FilteredRelation's alias
+                        new_lookup_parts = [filtered_relation.alias] + lookup_parts[len(relation_parts):]
+                        child = (LOOKUP_SEP.join(new_lookup_parts), child[1])
                 child_clause, _ = self.build_filter(
                     child,
                     can_reuse=reuse,

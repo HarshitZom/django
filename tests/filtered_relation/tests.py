@@ -24,6 +24,9 @@ from .models import (
     Currency,
     Editor,
     ExchangeRate,
+    PriceZone,
+    Product,
+    ProductPrice,
     RentalSession,
     Reservation,
     Seller,
@@ -902,3 +905,41 @@ class FilteredRelationAnalyticalAggregationTests(TestCase):
                         {"title": self.book3.title, "sales_sum": None},
                     ],
                 )
+
+    def test_multiple_filtered_relation_same_relation(self):
+        """
+        Test that using multiple FilteredRelation with the same base relation
+        but different conditions creates separate joins with separate conditions.
+        """
+        zone1 = PriceZone.objects.create(name="Zone 1")
+        zone2 = PriceZone.objects.create(name="Zone 2")
+        product = Product.objects.create(name="Product 1")
+
+        # Create a zone-specific price and an "all zones" price
+        ProductPrice.objects.create(product=product, zone=zone1, is_all=False, price=100)
+        ProductPrice.objects.create(product=product, zone=None, is_all=True, price=150)
+
+        # Query with multiple FilteredRelations on the same relation
+        qs = Product.objects.alias(
+            price_zone=FilteredRelation(
+                "price", condition=Q(price__zone=zone1)
+            ),
+            price_all=FilteredRelation(
+                "price", condition=Q(price__is_all=True)
+            ),
+        ).annotate(
+            zone_price=F("price_zone__price"),
+            all_price=F("price_all__price"),
+        )
+
+        result = qs.first()
+
+        # Both annotations should return their respective prices
+        self.assertEqual(result.zone_price, Decimal("100"))
+        self.assertEqual(result.all_price, Decimal("150"))
+
+        # Check that the query actually creates two separate joins
+        query_str = str(qs.query)
+        # Both filtered relations should appear in the query
+        self.assertIn("price_zone", query_str)
+        self.assertIn("price_all", query_str)

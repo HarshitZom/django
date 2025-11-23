@@ -320,6 +320,9 @@ class FilteredRelation:
             and self.condition == other.condition
         )
 
+    def __hash__(self):
+        return hash((self.relation_name, self.alias, self.condition))
+
     def clone(self):
         clone = FilteredRelation(self.relation_name, condition=self.condition)
         clone.alias = self.alias
@@ -336,5 +339,7 @@ class FilteredRelation:
     def as_sql(self, compiler, connection):
         # Resolve the condition in Join.filtered_relation.
         query = compiler.query
-        where = query.build_filtered_relation_q(self.condition, reuse=set(self.path))
+        where = query.build_filtered_relation_q(
+            self.condition, reuse=set(self.path), filtered_relation=self
+        )
         return compiler.compile(where)
