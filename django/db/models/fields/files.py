@@ -227,6 +227,8 @@ class FileField(Field):
     def __init__(self, verbose_name=None, name=None, upload_to='', storage=None, **kwargs):
         self._primary_key_set_explicitly = 'primary_key' in kwargs
 
+        # Store the original storage parameter for deconstruction
+        self._storage_callable = storage
         self.storage = storage or default_storage
         if callable(self.storage):
             self.storage = self.storage()
@@ -278,7 +280,15 @@ class FileField(Field):
         if kwargs.get("max_length") == 100:
             del kwargs["max_length"]
         kwargs['upload_to'] = self.upload_to
-        if self.storage is not default_storage:
+        # Use the original storage parameter (which may be callable) rather than
+        # the evaluated storage instance, to preserve the callable for runtime
+        # storage selection.
+        storage_to_deconstruct = self._storage_callable
+        if storage_to_deconstruct is not None and storage_to_deconstruct is not default_storage:
+            kwargs['storage'] = storage_to_deconstruct
+        elif self.storage is not default_storage:
+            # Fallback for cases where _storage_callable wasn't set (shouldn't happen
+            # in normal use, but provides backward compatibility)
             kwargs['storage'] = self.storage
         return name, path, args, kwargs
 

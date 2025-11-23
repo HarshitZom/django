@@ -912,6 +912,70 @@ class FieldCallableFileStorageTests(SimpleTestCase):
         self.assertEqual(obj.storage_callable.storage.location, temp_storage_location)
         self.assertIsInstance(obj.storage_callable_class.storage, BaseStorage)
 
+    def test_deconstruct_with_callable_function_storage(self):
+        """FileField with a callable function storage should deconstruct to the callable."""
+        from .models import callable_storage
+
+        field = FileField(storage=callable_storage, upload_to='test')
+        name, path, args, kwargs = field.deconstruct()
+        self.assertEqual(kwargs['storage'], callable_storage)
+        # Verify it's not the evaluated storage instance
+        self.assertNotEqual(kwargs['storage'], temp_storage)
+        # Verify the field still works at runtime with evaluated storage
+        self.assertEqual(field.storage, temp_storage)
+
+    def test_deconstruct_with_callable_class_storage(self):
+        """FileField with a callable class storage should deconstruct to the callable."""
+        from .models import CallableStorage
+
+        field = FileField(storage=CallableStorage, upload_to='test')
+        name, path, args, kwargs = field.deconstruct()
+        self.assertEqual(kwargs['storage'], CallableStorage)
+        # Verify the field works at runtime with evaluated storage
+        self.assertIsInstance(field.storage, BaseStorage)
+
+    def test_deconstruct_with_non_callable_storage(self):
+        """FileField with a non-callable storage should deconstruct to the storage instance."""
+        storage = FileSystemStorage(location=self.temp_storage_location)
+        field = FileField(storage=storage, upload_to='test')
+        name, path, args, kwargs = field.deconstruct()
+        self.assertEqual(kwargs['storage'], storage)
+
+    def test_deconstruct_with_default_storage(self):
+        """FileField with default storage should not include storage in kwargs."""
+        field = FileField(upload_to='test')
+        name, path, args, kwargs = field.deconstruct()
+        self.assertNotIn('storage', kwargs)
+
+    def test_deconstruct_reconstruct_with_callable_storage(self):
+        """
+        Test that a FileField with callable storage can be deconstructed and
+        reconstructed, preserving the callable for runtime storage selection.
+        """
+        from .models import callable_storage
+
+        # Create original field with callable storage
+        original_field = FileField(storage=callable_storage, upload_to='test')
+
+        # Deconstruct the field (simulating makemigrations)
+        name, path, args, kwargs = original_field.deconstruct()
+
+        # Verify the callable is preserved in deconstruction
+        self.assertEqual(kwargs['storage'], callable_storage)
+        self.assertTrue(callable(kwargs['storage']))
+
+        # Reconstruct the field (simulating migration application)
+        reconstructed_field = FileField(*args, **kwargs)
+
+        # Verify the reconstructed field:
+        # 1. Has the callable in its _storage_callable
+        self.assertEqual(reconstructed_field._storage_callable, callable_storage)
+        # 2. Has evaluated the callable for runtime use
+        self.assertEqual(reconstructed_field.storage, temp_storage)
+        # 3. Can be deconstructed again with the callable preserved
+        _, _, _, reconstructed_kwargs = reconstructed_field.deconstruct()
+        self.assertEqual(reconstructed_kwargs['storage'], callable_storage)
+
 
 # Tests for a race condition on file saving (#4948).
 # This is written in such a way that it'll always pass on platforms
