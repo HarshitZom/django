@@ -1587,6 +1587,22 @@ class ManageRunserver(SimpleTestCase):
         call_command(self.cmd, addrport="7000")
         self.assertServerSettings("127.0.0.1", "7000")
 
+    @mock.patch("django.core.management.commands.runserver.run")
+    @mock.patch("django.core.management.base.BaseCommand.check_migrations")
+    def test_runserver_addr_zero(self, mock_check_migrations, mock_run):
+        """Test that '0' is accepted as a shortcut for '0.0.0.0' and displays correctly."""
+        call_command(
+            "runserver",
+            addrport="0:8000",
+            use_reloader=False,
+            skip_checks=True,
+            stdout=self.output,
+        )
+        # Check that the output displays "0.0.0.0" instead of "0"
+        output = self.output.getvalue()
+        self.assertIn("http://0.0.0.0:8000/", output)
+        self.assertNotIn("http://0:8000/", output)
+
     @unittest.skipUnless(socket.has_ipv6, "platform doesn't support IPv6")
     def test_runner_addrport_ipv6(self):
         call_command(self.cmd, addrport="", use_ipv6=True)
