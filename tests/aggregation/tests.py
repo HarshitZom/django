@@ -1630,6 +1630,38 @@ class AggregateTestCase(TestCase):
         )
         self.assertAlmostEqual(result['value'], Decimal('61.72'), places=2)
 
+    def test_aggregation_default_after_annotate(self):
+        # Regression test for bug where aggregate() with 'default' after
+        # annotate() generates invalid SQL
+        result = Book.objects.annotate(idx=F("id")).aggregate(Sum("id", default=0))
+        self.assertIsInstance(result['id__sum'], int)
+        self.assertGreater(result['id__sum'], 0)
+
+    def test_aggregation_default_after_annotate_empty_result(self):
+        # Regression test: aggregate with default after annotate on empty queryset
+        result = Book.objects.filter(rating__gt=10).annotate(idx=F("id")).aggregate(
+            total=Sum("id", default=42)
+        )
+        self.assertEqual(result['total'], 42)
+
+    def test_aggregation_default_after_annotate_with_filter(self):
+        # Regression test: aggregate with default and filter after annotate
+        result = Book.objects.annotate(idx=F("id")).aggregate(
+            total=Sum("price", filter=Q(rating__gt=5), default=0)
+        )
+        self.assertEqual(result['total'], 0)
+
+    def test_aggregation_default_multiple_after_annotate(self):
+        # Regression test: multiple aggregates with default after annotate
+        result = Book.objects.annotate(idx=F("id")).aggregate(
+            total_price=Sum("price", default=0),
+            max_rating=Max("rating", default=0),
+            avg_pages=Avg("pages", default=0),
+        )
+        self.assertIsInstance(result['total_price'], Decimal)
+        self.assertIsInstance(result['max_rating'], float)
+        self.assertIsInstance(result['avg_pages'], float)
+
     def test_exists_none_with_aggregate(self):
         qs = Book.objects.all().annotate(
             count=Count('id'),
