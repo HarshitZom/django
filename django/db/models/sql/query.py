@@ -27,6 +27,7 @@ from django.db.models.expressions import (
     OuterRef,
     Ref,
     ResolvedOuterRef,
+    Subquery,
     Value,
 )
 from django.db.models.fields import Field
@@ -435,6 +436,92 @@ class Query(BaseExpression):
         annotation.set_source_expressions(new_exprs)
         return annotation, col_cnt
 
+    def _get_referenced_annotations(self, annotations):
+        """
+        Find annotations that are referenced by filters, ordering, or other annotations.
+        Returns a set of annotation aliases that are used.
+        """
+        from django.db.models.expressions import Ref
+
+        referenced = set()
+
+        def collect_refs(expression):
+            """Recursively collect Ref instances from an expression."""
+            if isinstance(expression, Ref):
+                referenced.add(expression.refs)
+            if hasattr(expression, 'get_source_expressions'):
+                for expr in expression.get_source_expressions():
+                    collect_refs(expr)
+
+        # Check filters (WHERE clause)
+        if self.where:
+            def check_where_node(node):
+                """Recursively check WHERE nodes for annotation references."""
+                if hasattr(node, 'children'):
+                    for child in node.children:
+                        if isinstance(child, Node):
+                            check_where_node(child)
+                        elif hasattr(child, 'lhs'):
+                            collect_refs(child.lhs)
+                            # Check if the lhs references an annotation by name
+                            if hasattr(child.lhs, 'field') and hasattr(child.lhs.field, 'name'):
+                                if child.lhs.field.name in annotations:
+                                    referenced.add(child.lhs.field.name)
+                            # Check for Col references that might be annotations
+                            if hasattr(child.lhs, 'target') and hasattr(child.lhs.target, 'column'):
+                                # Check if the target column matches any annotation alias
+                                for alias in annotations:
+                                    if child.lhs.target.column == alias:
+                                        referenced.add(alias)
+                        if hasattr(child, 'rhs'):
+                            collect_refs(child.rhs)
+
+            check_where_node(self.where)
+
+        # Check ordering
+        for order_by in self.order_by:
+            if isinstance(order_by, str):
+                # Remove the '-' prefix if present
+                field_name = order_by.lstrip('-')
+                if field_name in annotations:
+                    referenced.add(field_name)
+            else:
+                collect_refs(order_by)
+
+        # Check annotations that reference other annotations
+        for alias, annotation in annotations.items():
+            if hasattr(annotation, 'get_source_expressions'):
+                local_refs = set()
+                def collect_local_refs(expr):
+                    if isinstance(expr, Ref) and expr.refs in annotations:
+                        local_refs.add(expr.refs)
+                    if hasattr(expr, 'get_source_expressions'):
+                        for source_expr in expr.get_source_expressions():
+                            collect_local_refs(source_expr)
+                collect_local_refs(annotation)
+                # If this annotation is referenced, add its dependencies
+                if alias in referenced:
+                    referenced.update(local_refs)
+
+        # Keep adding dependencies until we reach a fixed point
+        changed = True
+        while changed:
+            changed = False
+            for alias, annotation in annotations.items():
+                if alias in referenced:
+                    continue
+                # Check if any already-referenced annotation depends on this one
+                for ref_alias in list(referenced):
+                    ref_annotation = annotations.get(ref_alias)
+                    if ref_annotation and hasattr(ref_annotation, 'get_source_expressions'):
+                        for expr in ref_annotation.get_source_expressions():
+                            if isinstance(expr, Ref) and expr.refs == alias:
+                                referenced.add(alias)
+                                changed = True
+                                break
+
+        return referenced
+
     def get_aggregation(self, using, added_aggregate_names):
         """
         Return the dictionary with the values of the existing aggregations.
@@ -450,8 +537,8 @@ class Query(BaseExpression):
         #
         # Existing annotations would cause incorrect results as get_aggregation()
         # must produce just one result and thus must not use GROUP BY. But we
-        # aren't smart enough to remove the existing annotations from the
-        # query, so those would force us to use GROUP BY.
+        # can be smart about removing unreferenced annotations from the
+        # subquery to avoid unnecessary JOINs and GROUP BY complexity.
         #
         # If the query has limit or distinct, or uses set operations, then
         # those operations must be done in a subquery so that the query
@@ -472,6 +559,51 @@ class Query(BaseExpression):
             inner_query.select_for_update = False
             inner_query.select_related = False
             inner_query.set_annotation_mask(self.annotation_select)
+
+            # Strip unused annotations from the inner query to avoid unnecessary
+            # JOINs and GROUP BY clauses. Only keep annotations that are:
+            # 1. Summary annotations (these will be moved to outer query below)
+            # 2. Referenced by filters, ordering, or other annotations
+            # 3. Referenced by the new aggregate being added
+            non_summary_annotations = {
+                alias: annotation
+                for alias, annotation in inner_query.annotations.items()
+                if not getattr(annotation, 'is_summary', False) and alias not in added_aggregate_names
+            }
+            if non_summary_annotations:
+                referenced = inner_query._get_referenced_annotations(non_summary_annotations)
+
+                # Also check if any annotation is referenced by the new aggregates
+                for aggregate_name in added_aggregate_names:
+                    aggregate = inner_query.annotations.get(aggregate_name)
+                    if aggregate and hasattr(aggregate, 'get_source_expressions'):
+                        def collect_annotation_refs(expr):
+                            """Recursively collect annotation references from expressions."""
+                            if isinstance(expr, Ref) and expr.refs in non_summary_annotations:
+                                referenced.add(expr.refs)
+                            if hasattr(expr, 'get_source_expressions'):
+                                for source_expr in expr.get_source_expressions():
+                                    collect_annotation_refs(source_expr)
+
+                        for expr in aggregate.get_source_expressions():
+                            collect_annotation_refs(expr)
+
+                for alias in list(non_summary_annotations.keys()):
+                    if alias not in referenced:
+                        # Check if this annotation contains Subquery or Exists which might need
+                        # special handling
+                        annotation = non_summary_annotations[alias]
+                        contains_subquery = any(
+                            isinstance(expr, (Exists, Subquery))
+                            for expr in [annotation] + list(getattr(annotation, 'get_source_expressions', lambda: [])())
+                        )
+
+                        if not contains_subquery:
+                            # Remove unreferenced, non-summary annotation (but not if it contains subqueries)
+                            del inner_query.annotations[alias]
+                            if alias in inner_query.annotation_select_mask:
+                                inner_query.annotation_select_mask.remove(alias)
+
             # Queries with distinct_fields need ordering and when a limit is
             # applied we must take the slice from the ordered query. Otherwise
             # no need for ordering.
