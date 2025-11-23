@@ -109,3 +109,17 @@ class UniqueTogether(models.Model):
             ('from_field', 'field1'),
             ('non_unique', 'non_unique_0'),
         ]
+
+
+class ForeignKeyToField(models.Model):
+    """Model with a unique field that can be referenced by ForeignKeys."""
+    unique_field = models.IntegerField(unique=True)
+
+
+class ForeignKeyToNonPKField(models.Model):
+    """Model with a ForeignKey to a non-primary key field."""
+    fk_field = models.ForeignKey(
+        ForeignKeyToField,
+        models.CASCADE,
+        to_field='unique_field'
+    )

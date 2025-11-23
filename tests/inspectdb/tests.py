@@ -204,6 +204,19 @@ class InspectDBTestCase(TestCase):
             output,
         )
 
+    @skipUnlessDBFeature('can_introspect_foreign_keys')
+    def test_foreign_key_to_field(self):
+        """Foreign keys to non-primary keys should include the to_field parameter."""
+        out = StringIO()
+        call_command('inspectdb', table_name_filter=inspectdb_tables_only, stdout=out)
+        output = out.getvalue()
+        # Check that the foreign key to a non-primary key field includes to_field
+        self.assertIn(
+            "fk_field = models.ForeignKey(InspectdbForeignkeytofield, models.DO_NOTHING, "
+            "to_field='unique_field')",
+            output,
+        )
+
     def test_digits_column_name_introspection(self):
         """Introspection of column names consist/start with digits (#16536/#17676)"""
         char_field_type = connection.features.introspected_field_types['CharField']

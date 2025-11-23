@@ -128,6 +128,14 @@ class Command(BaseCommand):
                             field_type = '%s(%s' % (rel_type, rel_to)
                         else:
                             field_type = "%s('%s'" % (rel_type, rel_to)
+
+                        # Add to_field if the foreign key refers to a non-primary key field
+                        ref_db_column = relations[column_name][0]
+                        ref_table = relations[column_name][1]
+                        # Get primary key of the referenced table
+                        ref_pk_column = connection.introspection.get_primary_key_column(cursor, ref_table)
+                        if ref_pk_column and ref_db_column != ref_pk_column:
+                            extra_params['to_field'] = ref_db_column
                     else:
                         # Calling `get_field_type` to get the field type string and any
                         # additional parameters and notes.
