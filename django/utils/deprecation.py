@@ -89,6 +89,21 @@ class MiddlewareMixin:
     sync_capable = True
     async_capable = True
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        # Wrap the __init__ method to ensure _async_check() is called after
+        # initialization, even if subclasses don't call super().__init__()
+        original_init = cls.__init__
+
+        def wrapped_init(self, *args, **kwargs):
+            original_init(self, *args, **kwargs)
+            # Call _async_check() if it hasn't been called yet or if
+            # get_response was set after initialization
+            if hasattr(self, 'get_response'):
+                self._async_check()
+
+        cls.__init__ = wrapped_init
+
     # RemovedInDjango40Warning: when the deprecation ends, replace with:
     #   def __init__(self, get_response):
     def __init__(self, get_response=None):
