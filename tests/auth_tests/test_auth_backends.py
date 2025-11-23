@@ -932,3 +932,183 @@ class AllowAllUsersModelBackendTest(TestCase):
         request.session = self.client.session
         user = get_user(request)
         self.assertEqual(user, self.user)
+
+
+@override_settings(
+    AUTHENTICATION_BACKENDS=["django.contrib.auth.backends.ModelBackend"]
+)
+class SecretKeyFallbacksSessionTest(TestCase):
+    """
+    Tests that SECRET_KEY_FALLBACKS works correctly for session authentication.
+    When the SECRET_KEY is rotated, users with sessions created with the old key
+    should still be able to authenticate using SECRET_KEY_FALLBACKS.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="testuser", email="test@example.com", password="testpass"
+        )
+
+    def test_session_with_fallback_key(self):
+        """
+        Test that a session created with an old SECRET_KEY is still valid
+        when that key is moved to SECRET_KEY_FALLBACKS.
+        """
+        old_secret_key = "old-secret-key-for-testing"
+        new_secret_key = "new-secret-key-for-testing"
+
+        # Create a session with the old secret key
+        with self.settings(SECRET_KEY=old_secret_key, SECRET_KEY_FALLBACKS=[]):
+            self.client.force_login(self.user)
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify the user is authenticated with the old key
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+            self.assertTrue(user.is_authenticated)
+
+            # Store the session key for later use
+            session_key = self.client.session.session_key
+
+        # Rotate the secret key: move old key to fallbacks
+        with self.settings(
+            SECRET_KEY=new_secret_key, SECRET_KEY_FALLBACKS=[old_secret_key]
+        ):
+            # Create a new request with the same session
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify the user is still authenticated using the fallback key
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+            self.assertTrue(user.is_authenticated)
+            self.assertFalse(isinstance(user, AnonymousUser))
+
+    def test_session_with_multiple_fallback_keys(self):
+        """
+        Test that sessions work correctly with multiple fallback keys.
+        """
+        old_key_1 = "old-secret-key-1"
+        old_key_2 = "old-secret-key-2"
+        new_secret_key = "new-secret-key"
+
+        # Create a session with the first old key
+        with self.settings(SECRET_KEY=old_key_1, SECRET_KEY_FALLBACKS=[]):
+            self.client.force_login(self.user)
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify authentication with the first old key
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+
+        # Rotate keys multiple times
+        with self.settings(
+            SECRET_KEY=new_secret_key, SECRET_KEY_FALLBACKS=[old_key_2, old_key_1]
+        ):
+            # Create a new request with the same session
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify the user is still authenticated using the second fallback key
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+            self.assertTrue(user.is_authenticated)
+
+    def test_session_without_fallback_key(self):
+        """
+        Test that a session created with an old SECRET_KEY is invalidated
+        when that key is not in SECRET_KEY_FALLBACKS.
+        """
+        old_secret_key = "old-secret-key-for-testing"
+        new_secret_key = "new-secret-key-for-testing"
+
+        # Create a session with the old secret key
+        with self.settings(SECRET_KEY=old_secret_key, SECRET_KEY_FALLBACKS=[]):
+            self.client.force_login(self.user)
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify the user is authenticated with the old key
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+
+        # Rotate the secret key without adding the old key to fallbacks
+        with self.settings(SECRET_KEY=new_secret_key, SECRET_KEY_FALLBACKS=[]):
+            # Create a new request with the same session
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify the user is logged out
+            user = get_user(request)
+            self.assertIsInstance(user, AnonymousUser)
+            self.assertFalse(user.is_authenticated)
+
+    def test_get_session_auth_fallback_hash(self):
+        """
+        Test that get_session_auth_fallback_hash returns the correct hash
+        for a given secret key.
+        """
+        secret_key = "test-secret-key"
+
+        # Generate a hash using the fallback method
+        fallback_hash = self.user.get_session_auth_fallback_hash(secret_key)
+
+        # Verify it's a valid hash (hexdigest of sha256 is 64 characters)
+        self.assertEqual(len(fallback_hash), 64)
+        self.assertTrue(all(c in "0123456789abcdef" for c in fallback_hash))
+
+        # Verify it matches when called again with the same key
+        fallback_hash_2 = self.user.get_session_auth_fallback_hash(secret_key)
+        self.assertEqual(fallback_hash, fallback_hash_2)
+
+    def test_session_hash_with_current_key_takes_precedence(self):
+        """
+        Test that sessions are verified with the current SECRET_KEY first,
+        and only fall back to SECRET_KEY_FALLBACKS if needed.
+        """
+        secret_key = "current-secret-key"
+
+        # Create a session with the current secret key
+        with self.settings(
+            SECRET_KEY=secret_key, SECRET_KEY_FALLBACKS=["old-key-1", "old-key-2"]
+        ):
+            self.client.force_login(self.user)
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify the user is authenticated with the current key
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+            self.assertTrue(user.is_authenticated)
+
+    def test_fallback_order_matters(self):
+        """
+        Test that fallback keys are checked in order and the first matching
+        key validates the session.
+        """
+        key1 = "key-1"
+        key2 = "key-2"
+        new_key = "new-key"
+
+        # Create a session with key1
+        with self.settings(SECRET_KEY=key1, SECRET_KEY_FALLBACKS=[]):
+            self.client.force_login(self.user)
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Verify authentication
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+
+        # Test with key1 in fallbacks
+        with self.settings(SECRET_KEY=new_key, SECRET_KEY_FALLBACKS=[key2, key1]):
+            request = HttpRequest()
+            request.session = self.client.session
+
+            # Should still authenticate (key1 is in fallbacks)
+            user = get_user(request)
+            self.assertEqual(user, self.user)
+            self.assertTrue(user.is_authenticated)

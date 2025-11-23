@@ -142,6 +142,18 @@ class AbstractBaseUser(models.Model):
             algorithm="sha256",
         ).hexdigest()
 
+    def get_session_auth_fallback_hash(self, secret):
+        """
+        Return an HMAC of the password field using a fallback secret key.
+        """
+        key_salt = "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash"
+        return salted_hmac(
+            key_salt,
+            self.password,
+            secret=secret,
+            algorithm="sha256",
+        ).hexdigest()
+
     @classmethod
     def get_email_field_name(cls):
         try:
