@@ -1,7 +1,7 @@
 from io import BytesIO
 
 from django.core.handlers.wsgi import WSGIRequest
-from django.core.servers.basehttp import WSGIRequestHandler, WSGIServer
+from django.core.servers.basehttp import ServerHandler, WSGIRequestHandler, WSGIServer
 from django.test import SimpleTestCase
 from django.test.client import RequestFactory
 from django.test.utils import captured_stderr
@@ -13,6 +13,10 @@ class Stub:
 
     def sendall(self, data):
         self.makefile("wb").write(data)
+
+    def log_request(self, *args, **kwargs):
+        """Mock log_request method for testing."""
+        pass
 
 
 class WSGIRequestHandlerTestCase(SimpleTestCase):
@@ -105,6 +109,102 @@ class WSGIRequestHandlerTestCase(SimpleTestCase):
         body = list(wfile.readlines())[-1]
 
         self.assertEqual(body, b"HTTP_SOME_HEADER:good")
+
+
+class ServerHandlerTestCase(SimpleTestCase):
+    request_factory = RequestFactory()
+
+    def test_head_request_no_body(self):
+        """
+        ServerHandler strips response body for HEAD requests per RFC 2616.
+        This prevents "Broken pipe" errors when compliant clients terminate
+        the connection after receiving headers.
+        """
+
+        def test_app(environ, start_response):
+            """A WSGI app that returns a response with a body."""
+            status = "200 OK"
+            response_headers = [("Content-Type", "text/html")]
+            start_response(status, response_headers)
+            return [b"<html><body>Hello World</body></html>"]
+
+        # Test HEAD request
+        rfile = BytesIO()
+
+        # ServerHandler closes the output file; we need to make this a
+        # no-op so we can still read its contents.
+        class UnclosableBytesIO(BytesIO):
+            def close(self):
+                pass
+
+        wfile = UnclosableBytesIO()
+
+        environ = self.request_factory.head("/").environ.copy()
+        # Ensure REQUEST_METHOD is HEAD
+        environ["REQUEST_METHOD"] = "HEAD"
+        environ["SERVER_NAME"] = "testserver"
+        environ["SERVER_PORT"] = "80"
+
+        handler = ServerHandler(rfile, wfile, BytesIO(), environ)
+        # Create a minimal request_handler mock to satisfy cleanup_headers
+        handler.request_handler = Stub(server=Stub())
+        handler.run(test_app)
+
+        wfile.seek(0)
+        response = wfile.read()
+        response_str = response.decode("iso-8859-1")
+
+        # Verify headers are present
+        self.assertIn("HTTP/1.1 200 OK", response_str)
+        self.assertIn("Content-Type: text/html", response_str)
+
+        # Verify body is NOT present (RFC 2616 compliance)
+        self.assertNotIn("<html>", response_str)
+        self.assertNotIn("Hello World", response_str)
+
+    def test_get_request_with_body(self):
+        """
+        ServerHandler includes response body for GET requests.
+        """
+
+        def test_app(environ, start_response):
+            """A WSGI app that returns a response with a body."""
+            status = "200 OK"
+            response_headers = [("Content-Type", "text/html")]
+            start_response(status, response_headers)
+            return [b"<html><body>Hello World</body></html>"]
+
+        # Test GET request
+        rfile = BytesIO()
+
+        # ServerHandler closes the output file; we need to make this a
+        # no-op so we can still read its contents.
+        class UnclosableBytesIO(BytesIO):
+            def close(self):
+                pass
+
+        wfile = UnclosableBytesIO()
+
+        environ = self.request_factory.get("/").environ.copy()
+        # Ensure REQUEST_METHOD is GET
+        environ["REQUEST_METHOD"] = "GET"
+        environ["SERVER_NAME"] = "testserver"
+        environ["SERVER_PORT"] = "80"
+
+        handler = ServerHandler(rfile, wfile, BytesIO(), environ)
+        # Create a minimal request_handler mock to satisfy cleanup_headers
+        handler.request_handler = Stub(server=Stub())
+        handler.run(test_app)
+
+        wfile.seek(0)
+        response = wfile.read().decode("iso-8859-1")
+
+        # Verify headers are present
+        self.assertIn("HTTP/1.1 200 OK", response)
+        self.assertIn("Content-Type: text/html", response)
+
+        # Verify body IS present for GET requests
+        self.assertIn("<html><body>Hello World</body></html>", response)
 
 
 class WSGIServerTestCase(SimpleTestCase):

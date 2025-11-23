@@ -128,6 +128,32 @@ class ServerHandler(simple_server.ServerHandler):
             LimitedStream(stdin, content_length), stdout, stderr, environ, **kwargs
         )
 
+    def send_headers(self):
+        """
+        Override send_headers to track that headers have been completely sent.
+        """
+        super().send_headers()
+        # After calling super().send_headers(), the headers have been fully sent
+        # via _write(). Mark that headers are done so we can skip the body for HEAD.
+        self._headers_written = True
+
+    def _write(self, data):
+        """
+        Override _write to comply with RFC 2616 Section 4.3:
+        All responses to the HEAD request method MUST NOT include a
+        message-body, even though the presence of entity-header fields
+        might lead one to believe they do.
+        """
+        if (
+            self.environ["REQUEST_METHOD"] == "HEAD"
+            and getattr(self, "_headers_written", False)
+        ):
+            # For HEAD requests, write headers but not the body.
+            # _headers_written is set after send_headers() completes,
+            # so this ensures we skip only the body, not the headers.
+            return
+        super()._write(data)
+
     def cleanup_headers(self):
         super().cleanup_headers()
         # HTTP/1.1 requires support for persistent connections. Send 'close' if
