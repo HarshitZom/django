@@ -172,3 +172,51 @@ class MultiValueFieldTest(SimpleTestCase):
         })
         form.is_valid()
         self.assertEqual(form.cleaned_data['field1'], 'some text,JP,2007-04-25 06:24:00')
+
+    def test_subfield_required_with_require_all_fields_false(self):
+        """
+        When require_all_fields=False and the MultiValueField is not required,
+        individual subfield required attributes should still be enforced.
+        """
+        class SubFieldRequiredMultiField(MultiValueField):
+            def __init__(self, **kwargs):
+                fields = (
+                    CharField(required=False),
+                    CharField(required=True),
+                )
+                widget = MultiWidget(widgets=[f.widget for f in fields], attrs={})
+                super().__init__(
+                    fields=fields,
+                    widget=widget,
+                    require_all_fields=False,
+                    required=False,
+                    **kwargs
+                )
+
+            def compress(self, data_list):
+                if data_list:
+                    return ','.join(str(d) for d in data_list if d)
+                return None
+
+        class SubFieldRequiredForm(Form):
+            field = SubFieldRequiredMultiField()
+
+        # When all fields are empty, should raise ValidationError because
+        # second field is required
+        form = SubFieldRequiredForm({'field_0': '', 'field_1': ''})
+        self.assertFalse(form.is_valid())
+        self.assertIn('field', form.errors)
+
+        # When first field is filled but second is empty, should raise
+        # ValidationError because second field is required
+        form = SubFieldRequiredForm({'field_0': 'value1', 'field_1': ''})
+        self.assertFalse(form.is_valid())
+        self.assertIn('field', form.errors)
+
+        # When second field is filled, should be valid (first field is optional)
+        form = SubFieldRequiredForm({'field_0': '', 'field_1': 'value2'})
+        self.assertTrue(form.is_valid())
+
+        # When both fields are filled, should be valid
+        form = SubFieldRequiredForm({'field_0': 'value1', 'field_1': 'value2'})
+        self.assertTrue(form.is_valid())

@@ -1025,8 +1025,15 @@ class MultiValueField(Field):
             if not value or not [v for v in value if v not in self.empty_values]:
                 if self.required:
                     raise ValidationError(self.error_messages['required'], code='required')
-                else:
+                elif self.require_all_fields:
+                    # Only return early if require_all_fields=True, because with
+                    # require_all_fields=False, we need to check individual field
+                    # requirements even when all values are empty.
                     return self.compress([])
+                else:
+                    # With require_all_fields=False, convert empty value to empty list
+                    # so we can check individual field requirements.
+                    value = []
         else:
             raise ValidationError(self.error_messages['invalid'], code='invalid')
         for i, field in enumerate(self.fields):
