@@ -108,3 +108,39 @@ class Freebie(models.Model):
         to_fields=['id', 'product'],
         on_delete=models.CASCADE,
     )
+
+
+class ArticleWithUniqueConstraint(models.Model):
+    headline = models.CharField(max_length=100)
+    slug = models.CharField(max_length=255)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['slug'], name='lookup_article_slug_uniq'),
+        ]
+
+
+class ArticleWithConditionalUniqueConstraint(models.Model):
+    headline = models.CharField(max_length=100)
+    slug = models.CharField(max_length=255)
+    is_published = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['slug'],
+                name='lookup_article_slug_published_uniq',
+                condition=models.Q(is_published=True)
+            ),
+        ]
+
+
+class ArticleWithMultiFieldUniqueConstraint(models.Model):
+    headline = models.CharField(max_length=100)
+    slug = models.CharField(max_length=255)
+    author = models.CharField(max_length=100)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['slug', 'author'], name='lookup_article_slug_author_uniq'),
+        ]

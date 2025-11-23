@@ -194,6 +194,53 @@ class LookupTests(TestCase):
         with self.assertRaisesMessage(ValueError, msg):
             Article.objects.in_bulk([self.au1], field_name='author')
 
+    def test_in_bulk_with_unique_constraint(self):
+        # Create test objects with unique constraint
+        from .models import ArticleWithUniqueConstraint
+        a1 = ArticleWithUniqueConstraint.objects.create(headline='Article 1', slug='article-1')
+        a2 = ArticleWithUniqueConstraint.objects.create(headline='Article 2', slug='article-2')
+        a3 = ArticleWithUniqueConstraint.objects.create(headline='Article 3', slug='article-3')
+
+        # Test in_bulk with field that has UniqueConstraint
+        result = ArticleWithUniqueConstraint.objects.in_bulk(
+            ['article-1', 'article-2', 'article-3'],
+            field_name='slug'
+        )
+        self.assertEqual(result, {
+            'article-1': a1,
+            'article-2': a2,
+            'article-3': a3,
+        })
+
+        # Test in_bulk with no id_list
+        result_all = ArticleWithUniqueConstraint.objects.in_bulk(field_name='slug')
+        self.assertEqual(result_all, {
+            'article-1': a1,
+            'article-2': a2,
+            'article-3': a3,
+        })
+
+    def test_in_bulk_with_non_unique_constraint_field(self):
+        # headline field doesn't have UniqueConstraint
+        from .models import ArticleWithUniqueConstraint
+        msg = "in_bulk()'s field_name must be a unique field but 'headline' isn't."
+        with self.assertRaisesMessage(ValueError, msg):
+            ArticleWithUniqueConstraint.objects.in_bulk(['test'], field_name='headline')
+
+    def test_in_bulk_with_conditional_unique_constraint(self):
+        # UniqueConstraint with condition should not be considered unique for in_bulk
+        from .models import ArticleWithConditionalUniqueConstraint
+        msg = "in_bulk()'s field_name must be a unique field but 'slug' isn't."
+        with self.assertRaisesMessage(ValueError, msg):
+            ArticleWithConditionalUniqueConstraint.objects.in_bulk(['test'], field_name='slug')
+
+    def test_in_bulk_with_multifield_unique_constraint(self):
+        # Multi-field UniqueConstraint should not make individual fields unique for in_bulk
+        from .models import ArticleWithMultiFieldUniqueConstraint
+        msg = "in_bulk()'s field_name must be a unique field but 'slug' isn't."
+        with self.assertRaisesMessage(ValueError, msg):
+            ArticleWithMultiFieldUniqueConstraint.objects.in_bulk(['test'], field_name='slug')
+
     def test_values(self):
         # values() returns a list of dictionaries instead of object instances --
         # and you can specify which fields you want to retrieve.
