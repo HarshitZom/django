@@ -1,5 +1,6 @@
 from unittest import TestCase
 
+from django.db import models
 from django.template import Context, Engine
 
 
@@ -123,3 +124,49 @@ class CallableVariablesTests(TestCase):
         # Double-check that the object was really never called during the
         # template rendering.
         self.assertEqual(my_doodad.num_calls, 0)
+
+    def test_choices_in_templates(self):
+        """
+        Test that Choices enums can be used in templates without being called.
+        Regression test for ticket that Choices are callable and were being
+        invoked in templates, causing errors.
+        """
+        class YearInSchool(models.TextChoices):
+            FRESHMAN = 'FR', 'Freshman'
+            SOPHOMORE = 'SO', 'Sophomore'
+            JUNIOR = 'JR', 'Junior'
+            SENIOR = 'SR', 'Senior'
+
+        class Student:
+            def __init__(self, year):
+                self.year_in_school = year
+
+        student = Student(YearInSchool.FRESHMAN)
+        c = Context({'student': student, 'YearInSchool': YearInSchool})
+
+        # Should be able to compare enum values in templates
+        t = self.engine.from_string(
+            '{% if student.year_in_school == YearInSchool.FRESHMAN %}yes{% else %}no{% endif %}'
+        )
+        self.assertEqual(t.render(c), 'yes')
+
+        # Should be able to access enum members
+        t = self.engine.from_string('{{ YearInSchool.FRESHMAN }}')
+        self.assertEqual(t.render(c), 'FR')
+
+        # Should be able to access enum properties
+        t = self.engine.from_string('{{ YearInSchool.FRESHMAN.label }}')
+        self.assertEqual(t.render(c), 'Freshman')
+
+        # Should work with IntegerChoices too
+        class Grade(models.IntegerChoices):
+            A = 90, 'Excellent'
+            B = 80, 'Good'
+            C = 70, 'Average'
+
+        c = Context({'Grade': Grade})
+        t = self.engine.from_string('{{ Grade.A }}')
+        self.assertEqual(t.render(c), '90')
+
+        t = self.engine.from_string('{{ Grade.A.label }}')
+        self.assertEqual(t.render(c), 'Excellent')
