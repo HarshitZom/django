@@ -119,6 +119,36 @@ class OptimizerTests(SimpleTestCase):
             ]
         )
 
+    def test_create_model_options_then_alter_model_options_to_empty(self):
+        """
+        Test that CreateModel.reduce() properly unsets model options when
+        an AlterModelOptions with empty options is applied.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.CreateModel('Foo', fields=[], options={'verbose_name': 'Foo'}),
+                migrations.AlterModelOptions(name='Foo', options={}),
+            ],
+            [
+                migrations.CreateModel('Foo', fields=[], options={}),
+            ]
+        )
+
+    def test_create_model_multiple_options_then_alter_model_options_remove_some(self):
+        """
+        Test that CreateModel.reduce() properly unsets specific model options
+        when an AlterModelOptions removes some but not all options.
+        """
+        self.assertOptimizesTo(
+            [
+                migrations.CreateModel('Foo', fields=[], options={'verbose_name': 'Foo', 'ordering': ['name']}),
+                migrations.AlterModelOptions(name='Foo', options={'ordering': ['id']}),
+            ],
+            [
+                migrations.CreateModel('Foo', fields=[], options={'ordering': ['id']}),
+            ]
+        )
+
     def _test_create_alter_foo_delete_model(self, alter_foo):
         """
         CreateModel, AlterModelTable, AlterUniqueTogether/AlterIndexTogether/
