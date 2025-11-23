@@ -720,7 +720,8 @@ Java</label></li>
         fields = list(BeatleForm(auto_id=False)['name'])
         self.assertEqual(len(fields), 4)
 
-        self.assertEqual(fields[0].id_for_label, 'id_name_0')
+        # Select widgets don't add IDs to <option> elements, so id_for_label should be empty
+        self.assertEqual(fields[0].id_for_label, '')
         self.assertEqual(fields[0].choice_label, 'John')
         self.assertHTMLEqual(fields[0].tag(), '<option value="john">John</option>')
         self.assertHTMLEqual(str(fields[0]), '<option value="john">John</option>')
@@ -3850,3 +3851,112 @@ class RendererTests(SimpleTestCase):
         custom = CustomRenderer()
         form = CustomForm(renderer=custom)
         self.assertEqual(form.renderer, custom)
+
+
+class BoundWidgetTests(SimpleTestCase):
+    """Tests for BoundWidget.id_for_label."""
+
+    def test_id_for_label_uses_widget_attrs_id(self):
+        """
+        BoundWidget.id_for_label should use the ID from the widget's attrs
+        rather than reconstructing it from name and index.
+        """
+        class TestForm(Form):
+            choices = MultipleChoiceField(
+                choices=[('a', 'A'), ('b', 'B'), ('c', 'C')],
+                widget=CheckboxSelectMultiple,
+            )
+
+        form = TestForm()
+        bound_field = form['choices']
+
+        # Get the subwidgets (BoundWidget instances)
+        subwidgets = list(bound_field)
+
+        # Each subwidget should have id_for_label that matches its attrs['id']
+        for i, subwidget in enumerate(subwidgets):
+            expected_id = subwidget.data['attrs'].get('id', '')
+            self.assertEqual(subwidget.id_for_label, expected_id)
+            # Verify it's using the ID from attrs, which is properly formatted
+            # by ChoiceWidget.id_for_label, not reconstructing it directly
+            self.assertEqual(subwidget.id_for_label, f"id_choices_{i}")
+
+    def test_id_for_label_with_custom_auto_id(self):
+        """
+        BoundWidget.id_for_label should respect custom auto_id format.
+        """
+        class TestForm(Form):
+            choices = MultipleChoiceField(
+                choices=[('a', 'A'), ('b', 'B')],
+                widget=CheckboxSelectMultiple,
+            )
+
+        # Use custom auto_id format
+        form = TestForm(auto_id='custom_%s')
+        bound_field = form['choices']
+
+        subwidgets = list(bound_field)
+
+        # First subwidget should have ID 'custom_choices_0'
+        self.assertEqual(subwidgets[0].id_for_label, 'custom_choices_0')
+        # Second subwidget should have ID 'custom_choices_1'
+        self.assertEqual(subwidgets[1].id_for_label, 'custom_choices_1')
+
+    def test_id_for_label_with_explicit_widget_id(self):
+        """
+        BoundWidget.id_for_label should use explicitly set widget ID.
+        """
+        class TestForm(Form):
+            choices = MultipleChoiceField(
+                choices=[('a', 'A'), ('b', 'B')],
+                widget=CheckboxSelectMultiple(attrs={'id': 'my_checkboxes'}),
+            )
+
+        form = TestForm()
+        bound_field = form['choices']
+
+        subwidgets = list(bound_field)
+
+        # Subwidgets should use the explicit ID with index suffix
+        self.assertEqual(subwidgets[0].id_for_label, 'my_checkboxes_0')
+        self.assertEqual(subwidgets[1].id_for_label, 'my_checkboxes_1')
+
+    def test_id_for_label_without_id(self):
+        """
+        BoundWidget.id_for_label should return empty string when no ID is set.
+        """
+        class TestForm(Form):
+            choices = MultipleChoiceField(
+                choices=[('a', 'A'), ('b', 'B')],
+                widget=CheckboxSelectMultiple,
+            )
+
+        # Form with no auto_id
+        form = TestForm(auto_id=False)
+        bound_field = form['choices']
+
+        subwidgets = list(bound_field)
+
+        # All subwidgets should have empty id_for_label
+        for subwidget in subwidgets:
+            self.assertEqual(subwidget.id_for_label, '')
+
+    def test_id_for_label_radioselect(self):
+        """
+        BoundWidget.id_for_label should work correctly with RadioSelect.
+        """
+        class TestForm(Form):
+            choice = ChoiceField(
+                choices=[('a', 'A'), ('b', 'B'), ('c', 'C')],
+                widget=RadioSelect,
+            )
+
+        form = TestForm()
+        bound_field = form['choice']
+
+        subwidgets = list(bound_field)
+
+        # Each radio button should have correct ID
+        self.assertEqual(subwidgets[0].id_for_label, 'id_choice_0')
+        self.assertEqual(subwidgets[1].id_for_label, 'id_choice_1')
+        self.assertEqual(subwidgets[2].id_for_label, 'id_choice_2')
