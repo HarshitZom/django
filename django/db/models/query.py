@@ -211,6 +211,12 @@ class QuerySet:
     @query.setter
     def query(self, value):
         self._query = value
+        # When a query with values_select is assigned (e.g., from an unpickled
+        # query), restore the appropriate iterable class and fields to ensure
+        # values() and values_list() behavior is preserved.
+        if value.values_select:
+            self._iterable_class = ValuesIterable
+            self._fields = value.values_select
 
     def as_manager(cls):
         # Address the circular dependency between `Queryset` and `Manager`.

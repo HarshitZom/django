@@ -297,3 +297,104 @@ class InLookupTests(TestCase):
             reloaded_events.query = reloaded
 
         self.assertSequenceEqual(reloaded_events, [self.e1])
+
+    def test_pickle_values_query_as_dict(self):
+        """
+        Regression test for pickling a query from a values() queryset.
+        When unpickling and assigning to a new queryset, the result should
+        be a dict, not a model instance.
+        """
+        from django.db.models import Sum
+        Group.objects.create(name='Group 1')
+        Group.objects.create(name='Group 2')
+        Event.objects.create(title='Event 1', group=Group.objects.first())
+        Event.objects.create(title='Event 2', group=Group.objects.first())
+        Event.objects.create(title='Event 3', group=Group.objects.last())
+
+        # Create a values() queryset
+        groups = Group.objects.values('name').annotate(event_count=models.Count('event'))
+
+        # Pickle the query object
+        pickled_query = pickle.dumps(groups.query)
+
+        # Create a new queryset and assign the unpickled query
+        groups2 = Group.objects.all()
+        groups2.query = pickle.loads(pickled_query)
+
+        # The result should be a dict, not a model instance
+        result = list(groups2)
+        self.assertIsInstance(result[0], dict,
+            "Expected dict, got {}. This means values() state was not preserved after unpickling.".format(type(result[0])))
+        self.assertIn('name', result[0])
+        self.assertIn('event_count', result[0])
+
+    def test_pickle_values_list_query_as_dict(self):
+        """
+        Regression test for pickling a query from a values_list() queryset.
+        Note: When pickling just the query object (not the full QuerySet),
+        the system cannot distinguish between values() and values_list() calls,
+        so it defaults to returning dicts. To preserve tuple results, pickle
+        the entire QuerySet instead.
+        """
+        Group.objects.create(name='Group 1')
+        Group.objects.create(name='Group 2')
+
+        # Create a values_list() queryset
+        groups = Group.objects.values_list('id', 'name')
+
+        # Pickle the query object
+        pickled_query = pickle.dumps(groups.query)
+
+        # Create a new queryset and assign the unpickled query
+        groups2 = Group.objects.all()
+        groups2.query = pickle.loads(pickled_query)
+
+        # When restoring from a pickled query, values_list() queries default
+        # to dict results (same as values()) since the Query object doesn't
+        # distinguish between them
+        result = list(groups2)
+        self.assertIsInstance(result[0], dict)
+        # The data is still correct, just in dict form
+        self.assertIn('id', result[0])
+        self.assertIn('name', result[0])
+
+    def test_pickle_values_with_annotation_from_bug_report(self):
+        """
+        Exact scenario from the bug report: values() with annotate() for GROUP BY.
+        This should return dicts, not model instances, after unpickling the query.
+        """
+        from django.db.models import Sum, Count
+
+        # Create test data similar to the bug report
+        g1 = Group.objects.create(name='wood')
+        g2 = Group.objects.create(name='plastic')
+        Event.objects.create(title='Event 1', group=g1)
+        Event.objects.create(title='Event 2', group=g2)
+        Event.objects.create(title='Event 3', group=g1)
+
+        # Replicate the exact pattern from the bug report
+        groups = Group.objects.values('name').annotate(event_count=Count('event'))
+
+        # Verify it works normally
+        result1 = list(groups)
+        self.assertIsInstance(result1[0], dict)
+
+        # Pickle and unpickle the query as described in the bug report
+        groups2 = Group.objects.all()
+        groups2.query = pickle.loads(pickle.dumps(groups.query))
+
+        # This should also return dicts, not model instances
+        result2 = list(groups2)
+        self.assertIsInstance(result2[0], dict,
+            "Bug not fixed: Expected dict, got {}".format(type(result2[0])))
+        self.assertIn('name', result2[0])
+        self.assertIn('event_count', result2[0])
+
+        # Verify the data is correct (should have same counts as original)
+        result1_sorted = sorted(result1, key=lambda x: x['name'])
+        result2_sorted = sorted(result2, key=lambda x: x['name'])
+        self.assertEqual(len(result1_sorted), len(result2_sorted))
+        self.assertEqual(result1_sorted[0]['name'], result2_sorted[0]['name'])
+        self.assertEqual(result1_sorted[0]['event_count'], result2_sorted[0]['event_count'])
+        self.assertEqual(result1_sorted[1]['name'], result2_sorted[1]['name'])
+        self.assertEqual(result1_sorted[1]['event_count'], result2_sorted[1]['event_count'])
