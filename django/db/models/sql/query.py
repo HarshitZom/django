@@ -1077,10 +1077,16 @@ class Query(BaseExpression):
         elif isinstance(value, (list, tuple)):
             # The items of the iterable may be expressions and therefore need
             # to be resolved independently.
-            return type(value)(
+            resolved_values = (
                 self.resolve_lookup_value(sub_value, can_reuse, allow_joins)
                 for sub_value in value
             )
+            # Check if it's a named tuple (has _fields attribute).
+            # Named tuples require positional arguments, not an iterable.
+            if hasattr(type(value), '_fields'):
+                return type(value)(*resolved_values)
+            else:
+                return type(value)(resolved_values)
         return value
 
     def solve_lookup_type(self, lookup):
