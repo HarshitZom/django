@@ -38,6 +38,13 @@ def _multi_decorate(decorators, method):
         # 'func'. Also, wrap method.__get__() in a function because new
         # attributes can't be set on bound method objects, only on functions.
         bound_method = partial(method.__get__(self, type(self)))
+        # Copy over function attributes to the partial object so that
+        # decorators using @wraps can access them.
+        try:
+            update_wrapper(bound_method, method)
+        except AttributeError:
+            # Some methods may not have all wrappable attributes
+            pass
         for dec in decorators:
             bound_method = dec(bound_method)
         return bound_method(*args, **kwargs)

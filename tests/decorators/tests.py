@@ -425,6 +425,31 @@ class MethodDecoratorTests(SimpleTestCase):
                 def __module__(cls):
                     return "tests"
 
+    def test_wrapper_assignments_with_wraps(self):
+        """
+        @method_decorator preserves wrapper assignments when used with
+        decorators that use functools.wraps().
+        """
+        def logger(func):
+            @wraps(func)
+            def inner(*args, **kwargs):
+                result = func(*args, **kwargs)
+                return result
+            return inner
+
+        class Test:
+            @method_decorator(logger)
+            def hello_world(self):
+                """A hello world method"""
+                return "hello"
+
+        # Test that the method can be called without AttributeError
+        result = Test().hello_world()
+        self.assertEqual(result, "hello")
+        # Test that wrapper attributes are preserved
+        self.assertEqual(Test.hello_world.__name__, "hello_world")
+        self.assertEqual(Test.hello_world.__doc__, "A hello world method")
+
 
 class XFrameOptionsDecoratorsTests(TestCase):
     """
