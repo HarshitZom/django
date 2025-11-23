@@ -330,7 +330,7 @@ class Exact(FieldGetDbPrepValueMixin, BuiltinLookup):
 
         if isinstance(self.rhs, Query):
             if self.rhs.has_limit_one():
-                if not self.rhs.has_select_fields:
+                if not self.rhs.select and self.rhs.default_cols:
                     self.rhs.clear_select_clause()
                     self.rhs.add_fields(["pk"])
             else:
@@ -420,7 +420,7 @@ class In(FieldGetDbPrepValueIterableMixin, BuiltinLookup):
 
         if isinstance(self.rhs, Query):
             self.rhs.clear_ordering(clear_default=True)
-            if not self.rhs.has_select_fields:
+            if not self.rhs.select and self.rhs.default_cols:
                 self.rhs.clear_select_clause()
                 self.rhs.add_fields(["pk"])
         return super().get_prep_lookup()

@@ -1076,6 +1076,52 @@ class NonAggregateAnnotationTestCase(TestCase):
             ],
         )
 
+    def test_annotation_and_alias_filter_in_subquery(self):
+        long_books_qs = (
+            Book.objects.filter(
+                pages__gt=400,
+            )
+            .annotate(book_annotate=Value(1))
+            .alias(book_alias=Value(1))
+        )
+        publisher_books_qs = (
+            Publisher.objects.filter(
+                book__in=long_books_qs
+            )
+            .values("name")
+        )
+        self.assertCountEqual(
+            publisher_books_qs,
+            [
+                {'name': 'Apress'},
+                {'name': 'Sams'},
+                {'name': 'Prentice Hall'},
+                {'name': 'Morgan Kaufmann'}
+            ]
+        )
+
+    def test_alias_after_annotation_in_subquery(self):
+        # Test various combinations of annotate/alias
+        # Case 1: Only annotation
+        qs1 = Book.objects.filter(pages__gt=400).annotate(val=Value(1))
+        publishers = Publisher.objects.filter(book__in=qs1).values("name")
+        self.assertEqual(publishers.count(), 4)
+
+        # Case 2: Only alias
+        qs2 = Book.objects.filter(pages__gt=400).alias(val=Value(1))
+        publishers = Publisher.objects.filter(book__in=qs2).values("name")
+        self.assertEqual(publishers.count(), 4)
+
+        # Case 3: Multiple annotations then alias
+        qs3 = (
+            Book.objects.filter(pages__gt=400)
+            .annotate(val1=Value(1))
+            .annotate(val2=Value(2))
+            .alias(val3=Value(3))
+        )
+        publishers = Publisher.objects.filter(book__in=qs3).values("name")
+        self.assertEqual(publishers.count(), 4)
+
     def test_alias_sql_injection(self):
         crafted_alias = """injected_name" from "annotations_book"; --"""
         msg = (
