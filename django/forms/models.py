@@ -43,13 +43,30 @@ def construct_instance(form, instance, fields=None, exclude=None):
                 or f.name not in cleaned_data:
             continue
         if fields is not None and f.name not in fields:
-            continue
+            # Field is not in the form's Meta.fields list.
+            # However, if it's in cleaned_data, it might have been added by clean().
+            # Allow this case to support overriding defaults via cleaned_data.
+            # But skip if the field is also not in the form's actual fields,
+            # since that means clean() added it and we should process it.
+            if f.name in form.fields:
+                # Field is in both cleaned_data and form.fields, but not in Meta.fields
+                # This shouldn't normally happen, but respect the fields parameter
+                continue
+            # Field is in cleaned_data but not in form.fields - it was added by clean()
+            # Continue processing to allow cleaned_data to override defaults
         if exclude and f.name in exclude:
             continue
         # Leave defaults for fields that aren't in POST data, except for
         # checkbox inputs because they don't appear in POST data if not checked.
+        # This preserves the original behavior while allowing clean() to override.
         if (f.has_default() and
-                form[f.name].field.widget.value_omitted_from_data(form.data, form.files, form.add_prefix(f.name))):
+                f.name in form.fields and
+                form[f.name].field.widget.value_omitted_from_data(
+                    form.data, form.files, form.add_prefix(f.name))):
+            # Field has a default, is in the form, and was omitted from POST data.
+            # Skip it to let the model's default apply.
+            # Note: Fields NOT in form.fields (added by clean()) will skip this check
+            # and be processed, allowing cleaned_data to override defaults.
             continue
         # Defer saving file-type fields until after the other fields, so a
         # callable upload_to can use the values from other fields.
