@@ -1412,6 +1412,20 @@ class ExpressionOperatorTests(TestCase):
         qs = Employee.objects.annotate(modsalary=F("salary") % 20)
         self.assertIsNone(qs.get().salary)
 
+    def test_lefthand_modulo_mixed_types(self):
+        # Modulo operation with mixed Decimal and Integer types
+        n = Number.objects.create(integer=42, decimal_value=Decimal("10.5"))
+        # Test integer % decimal -> should resolve to DecimalField
+        qs = Number.objects.filter(pk=n.pk).annotate(
+            int_mod_decimal=F("integer") % F("decimal_value")
+        )
+        obj = qs.first()
+        self.assertIsNotNone(obj.int_mod_decimal)
+        # Verify the output_field is DecimalField
+        self.assertIsInstance(
+            qs.query.annotations["int_mod_decimal"].output_field, DecimalField
+        )
+
     def test_lefthand_bitwise_and(self):
         # LH Bitwise ands on integers
         Number.objects.filter(pk=self.n.pk).update(integer=F("integer").bitand(56))
@@ -1537,6 +1551,20 @@ class ExpressionOperatorTests(TestCase):
         self.assertEqual(Number.objects.get(pk=self.n.pk).integer, 4398046511104)
         self.assertEqual(
             Number.objects.get(pk=self.n.pk).float, Approximate(536.308, places=3)
+        )
+
+    def test_righthand_power_mixed_types(self):
+        # Power operation with mixed Decimal and Integer types
+        n = Number.objects.create(integer=2, decimal_value=Decimal("3.0"))
+        # Test decimal ** integer -> should resolve to DecimalField
+        qs = Number.objects.filter(pk=n.pk).annotate(
+            decimal_pow_int=F("decimal_value") ** F("integer")
+        )
+        obj = qs.first()
+        self.assertIsNotNone(obj.decimal_pow_int)
+        # Verify the output_field is DecimalField
+        self.assertIsInstance(
+            qs.query.annotations["decimal_pow_int"].output_field, DecimalField
         )
 
 
@@ -2417,6 +2445,26 @@ class CombinedExpressionTests(SimpleTestCase):
             (FloatField, IntegerField, FloatField),
         ]
         connectors = [Combinable.ADD, Combinable.SUB, Combinable.MUL, Combinable.DIV]
+        for lhs, rhs, combined in tests:
+            for connector in connectors:
+                with self.subTest(
+                    lhs=lhs, connector=connector, rhs=rhs, combined=combined
+                ):
+                    expr = CombinedExpression(
+                        Expression(lhs()),
+                        connector,
+                        Expression(rhs()),
+                    )
+                    self.assertIsInstance(expr.output_field, combined)
+
+    def test_resolve_output_field_mod_pow(self):
+        tests = [
+            (IntegerField, DecimalField, DecimalField),
+            (DecimalField, IntegerField, DecimalField),
+            (IntegerField, FloatField, FloatField),
+            (FloatField, IntegerField, FloatField),
+        ]
+        connectors = [Combinable.MOD, Combinable.POW]
         for lhs, rhs, combined in tests:
             for connector in connectors:
                 with self.subTest(
