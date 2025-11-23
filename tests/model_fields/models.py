@@ -437,3 +437,24 @@ class UUIDChild(PrimaryKeyUUIDModel):
 
 class UUIDGrandchild(UUIDChild):
     pass
+
+
+# Models for testing ForeignKey validation with custom managers
+class ArticleManager(models.Manager):
+    """Custom manager that filters out archived articles."""
+    def get_queryset(self):
+        qs = super().get_queryset()
+        return qs.filter(archived=False)
+
+
+class Article(models.Model):
+    """Article model with custom manager that excludes archived items by default."""
+    title = models.CharField(max_length=100)
+    archived = models.BooleanField(default=False)
+    # Don't include archived articles by default
+    objects = ArticleManager()
+
+
+class FavoriteArticle(models.Model):
+    """Model that references Article via ForeignKey."""
+    article = models.ForeignKey(Article, on_delete=models.CASCADE)

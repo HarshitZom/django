@@ -2,12 +2,14 @@ from decimal import Decimal
 
 from django.apps import apps
 from django.core import checks
-from django.core.exceptions import FieldError
+from django.core.exceptions import FieldError, ValidationError
 from django.db import models
 from django.test import TestCase, skipIfDBFeature
 from django.test.utils import isolate_apps
 
-from .models import Bar, FkToChar, Foo, PrimaryKeyCharModel
+from .models import (
+    Article, Bar, FavoriteArticle, FkToChar, Foo, PrimaryKeyCharModel,
+)
 
 
 class ForeignKeyTests(TestCase):
@@ -147,3 +149,49 @@ class ForeignKeyTests(TestCase):
         )
         with self.assertRaisesMessage(FieldError, msg):
             Related._meta.get_field('child').related_fields
+
+    def test_foreign_key_validation_with_custom_manager(self):
+        """
+        ForeignKey.validate() should use _base_manager instead of
+        _default_manager to allow validation of objects filtered out
+        by the default manager.
+        """
+        # Create an archived article using _base_manager
+        archived_article = Article._base_manager.create(
+            title='Archived Article',
+            archived=True
+        )
+
+        # Create a non-archived article using the default manager
+        active_article = Article.objects.create(
+            title='Active Article',
+            archived=False
+        )
+
+        # Verify that the default manager doesn't include archived articles
+        self.assertEqual(Article.objects.count(), 1)
+        self.assertEqual(Article._base_manager.count(), 2)
+
+        # Validate that a FavoriteArticle can reference an archived article
+        # This should NOT raise ValidationError because validate() uses _base_manager
+        favorite = FavoriteArticle(article=archived_article)
+        field = FavoriteArticle._meta.get_field('article')
+
+        # This should not raise ValidationError
+        try:
+            field.validate(archived_article.pk, favorite)
+        except ValidationError:
+            self.fail("ForeignKey validation should use _base_manager and not raise ValidationError for archived article")
+
+        # Validate that a FavoriteArticle can reference an active article
+        favorite_active = FavoriteArticle(article=active_article)
+        try:
+            field.validate(active_article.pk, favorite_active)
+        except ValidationError:
+            self.fail("ForeignKey validation should not raise ValidationError for active article")
+
+        # Validate that referencing a non-existent article raises ValidationError
+        with self.assertRaises(ValidationError) as cm:
+            field.validate(99999, favorite)
+
+        self.assertEqual(cm.exception.code, 'invalid')
