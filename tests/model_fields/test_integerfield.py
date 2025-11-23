@@ -154,6 +154,20 @@ class IntegerFieldTests(TestCase):
                 with self.assertRaisesMessage(exception, msg):
                     self.model.objects.create(value=value)
 
+    def test_assignment_from_choice_enum(self):
+        class Level(models.IntegerChoices):
+            LOW = 1
+            MEDIUM = 2
+            HIGH = 3
+
+        instance = self.model.objects.create(value=Level.MEDIUM)
+        instance.refresh_from_db()
+        self.assertEqual(instance.value, 2)
+        self.assertEqual(instance.value, Level.MEDIUM)
+        instance2 = self.model.objects.get(value=2)
+        self.assertEqual(instance, instance2)
+        self.assertEqual(instance2.value, Level.MEDIUM)
+
 
 class SmallIntegerFieldTests(IntegerFieldTests):
     model = SmallIntegerModel

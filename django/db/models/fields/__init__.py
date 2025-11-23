@@ -2,6 +2,7 @@ import collections.abc
 import copy
 import datetime
 import decimal
+import enum
 import operator
 import uuid
 import warnings
@@ -1014,6 +1015,9 @@ class CharField(Field):
 
     def get_prep_value(self, value):
         value = super().get_prep_value(value)
+        # Extract the value from enum members (e.g., TextChoices).
+        if isinstance(value, enum.Enum):
+            value = value.value
         return self.to_python(value)
 
     def formfield(self, **kwargs):
@@ -1756,6 +1760,9 @@ class IntegerField(Field):
         value = super().get_prep_value(value)
         if value is None:
             return None
+        # Extract the value from enum members (e.g., IntegerChoices).
+        if isinstance(value, enum.Enum):
+            value = value.value
         try:
             return int(value)
         except (TypeError, ValueError) as e:
