@@ -339,3 +339,17 @@ class AsyncMiddlewareTests(SimpleTestCase):
     async def test_process_view_return_response(self):
         response = await self.async_client.get('/middleware_exceptions/view/')
         self.assertEqual(response.content, b'Processed view normal_view')
+
+    @override_settings(MIDDLEWARE=[
+        'middleware_exceptions.middleware.SyncOnlyMiddleware',
+        'middleware_exceptions.middleware.AsyncCapableMiddleware',
+    ])
+    async def test_middleware_not_used_with_sync_middleware_before_async(self):
+        """
+        Test that when a sync-only middleware raises MiddlewareNotUsed,
+        it doesn't poison the handler chain for subsequent middleware.
+        Regression test for #32749.
+        """
+        response = await self.async_client.get('/middleware_exceptions/view/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b'OK')

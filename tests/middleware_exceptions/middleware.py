@@ -1,3 +1,4 @@
+from django.core.exceptions import MiddlewareNotUsed
 from django.http import Http404, HttpResponse
 from django.template import engines
 from django.template.response import TemplateResponse
@@ -127,6 +128,24 @@ class NotSyncOrAsyncMiddleware(BaseMiddleware):
     """Middleware that is deliberately neither sync or async."""
     sync_capable = False
     async_capable = False
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+
+class SyncOnlyMiddleware(BaseMiddleware):
+    """Middleware that is sync-only and raises MiddlewareNotUsed."""
+    sync_capable = True
+    async_capable = False
+
+    def __init__(self, get_response):
+        raise MiddlewareNotUsed('sync only middleware')
+
+
+class AsyncCapableMiddleware(BaseMiddleware):
+    """Middleware that can work in both sync and async modes."""
+    sync_capable = True
+    async_capable = True
 
     def __call__(self, request):
         return self.get_response(request)
