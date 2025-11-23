@@ -653,6 +653,39 @@ class TestQuerying(TestCase):
     def test_key_iregex(self):
         self.assertIs(NullableJSONModel.objects.filter(value__foo__iregex=r'^bAr$').exists(), True)
 
+    def test_key_transform_in_lookup(self):
+        # Test that __in works with key transforms
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__c__in=[14]),
+            [self.objs[3], self.objs[4]],
+        )
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__c__in=[14, 999]),
+            [self.objs[3], self.objs[4]],
+        )
+        # Test with string values
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__a__in=['b']),
+            [self.objs[3], self.objs[4]],
+        )
+        # Test with multiple values
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__foo__in=['bar', 'baz']),
+            [self.objs[7]],
+        )
+
+    @skipUnlessDBFeature('supports_primitives_in_json_field')
+    def test_key_transform_in_lookup_with_primitives(self):
+        # Test that __in works with primitive values (bool, numbers)
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__h__in=[True]),
+            [self.objs[4]],
+        )
+        self.assertSequenceEqual(
+            NullableJSONModel.objects.filter(value__i__in=[False]),
+            [self.objs[4]],
+        )
+
     @skipUnlessDBFeature('has_json_operators')
     def test_key_sql_injection(self):
         with CaptureQueriesContext(connection) as queries:
