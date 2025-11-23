@@ -77,6 +77,21 @@ class BaseConstraintTests(SimpleTestCase):
             "custom base_name message",
         )
 
+    def test_default_violation_error_code(self):
+        c = BaseConstraint(name="name")
+        self.assertEqual(c.violation_error_code, "constraint_violated")
+
+    def test_custom_violation_error_code(self):
+        c = BaseConstraint(name="base_name", violation_error_code="custom_code")
+        self.assertEqual(c.violation_error_code, "custom_code")
+
+    def test_custom_violation_error_code_clone(self):
+        constraint = BaseConstraint(
+            name="base_name",
+            violation_error_code="custom_code",
+        ).clone()
+        self.assertEqual(constraint.violation_error_code, "custom_code")
+
     def test_deconstruction(self):
         constraint = BaseConstraint(
             name="base_name",
@@ -88,6 +103,24 @@ class BaseConstraintTests(SimpleTestCase):
         self.assertEqual(
             kwargs,
             {"name": "base_name", "violation_error_message": "custom %(name)s message"},
+        )
+
+    def test_deconstruction_with_violation_error_code(self):
+        constraint = BaseConstraint(
+            name="base_name",
+            violation_error_message="custom %(name)s message",
+            violation_error_code="custom_code",
+        )
+        path, args, kwargs = constraint.deconstruct()
+        self.assertEqual(path, "django.db.models.BaseConstraint")
+        self.assertEqual(args, ())
+        self.assertEqual(
+            kwargs,
+            {
+                "name": "base_name",
+                "violation_error_message": "custom %(name)s message",
+                "violation_error_code": "custom_code",
+            },
         )
 
     def test_deprecation(self):
@@ -146,6 +179,28 @@ class CheckConstraintTests(TestCase):
             ),
             models.CheckConstraint(
                 check=check1, name="price", violation_error_message="custom error"
+            ),
+        )
+        self.assertNotEqual(
+            models.CheckConstraint(check=check1, name="price"),
+            models.CheckConstraint(
+                check=check1, name="price", violation_error_code="custom_code"
+            ),
+        )
+        self.assertNotEqual(
+            models.CheckConstraint(
+                check=check1, name="price", violation_error_code="custom_code"
+            ),
+            models.CheckConstraint(
+                check=check1, name="price", violation_error_code="other_code"
+            ),
+        )
+        self.assertEqual(
+            models.CheckConstraint(
+                check=check1, name="price", violation_error_code="custom_code"
+            ),
+            models.CheckConstraint(
+                check=check1, name="price", violation_error_code="custom_code"
             ),
         )
 
@@ -251,6 +306,17 @@ class CheckConstraintTests(TestCase):
         constraint.validate(Product, Product(price=501, discounted_price=5))
         constraint.validate(Product, Product(price=499, discounted_price=5))
 
+    def test_validate_custom_error_code(self):
+        constraint = models.CheckConstraint(
+            check=models.Q(price__gt=models.F("discounted_price")),
+            name="price_gt_discounted_price",
+            violation_error_code="invalid_price",
+        )
+        invalid_product = Product(price=10, discounted_price=42)
+        with self.assertRaises(ValidationError) as cm:
+            constraint.validate(Product, invalid_product)
+        self.assertEqual(cm.exception.code, "invalid_price")
+
     def test_validate_rawsql_expressions_noop(self):
         constraint = models.CheckConstraint(
             check=models.expressions.RawSQL(
@@ -339,6 +405,38 @@ class UniqueConstraintTests(TestCase):
                 fields=["foo", "bar"],
                 name="unique",
                 violation_error_message="custom error",
+            ),
+        )
+        self.assertNotEqual(
+            models.UniqueConstraint(fields=["foo", "bar"], name="unique"),
+            models.UniqueConstraint(
+                fields=["foo", "bar"],
+                name="unique",
+                violation_error_code="custom_code",
+            ),
+        )
+        self.assertNotEqual(
+            models.UniqueConstraint(
+                fields=["foo", "bar"],
+                name="unique",
+                violation_error_code="custom_code",
+            ),
+            models.UniqueConstraint(
+                fields=["foo", "bar"],
+                name="unique",
+                violation_error_code="other_code",
+            ),
+        )
+        self.assertEqual(
+            models.UniqueConstraint(
+                fields=["foo", "bar"],
+                name="unique",
+                violation_error_code="custom_code",
+            ),
+            models.UniqueConstraint(
+                fields=["foo", "bar"],
+                name="unique",
+                violation_error_code="custom_code",
             ),
         )
 
@@ -803,6 +901,29 @@ class UniqueConstraintTests(TestCase):
             UniqueConstraintProduct(name=self.p1.name),
             exclude={"name"},
         )
+
+    def test_validate_custom_error_code(self):
+        constraint = models.UniqueConstraint(
+            Lower("name"), name="name_lower_uniq", violation_error_code="duplicate_name"
+        )
+        with self.assertRaises(ValidationError) as cm:
+            constraint.validate(
+                UniqueConstraintProduct,
+                UniqueConstraintProduct(name=self.p1.name.upper()),
+            )
+        self.assertEqual(cm.exception.code, "duplicate_name")
+
+    def test_validate_custom_error_code_with_condition(self):
+        constraint = models.UniqueConstraint(
+            Lower("name"),
+            name="name_lower_without_color_uniq",
+            condition=models.Q(color__isnull=True),
+            violation_error_code="duplicate_name_no_color",
+        )
+        non_unique_product = UniqueConstraintProduct(name=self.p2.name.upper())
+        with self.assertRaises(ValidationError) as cm:
+            constraint.validate(UniqueConstraintProduct, non_unique_product)
+        self.assertEqual(cm.exception.code, "duplicate_name_no_color")
 
     def test_name(self):
         constraints = get_constraints(UniqueConstraintProduct._meta.db_table)
