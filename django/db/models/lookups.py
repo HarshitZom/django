@@ -597,6 +597,46 @@ class YearLte(YearLookup, LessThanOrEqual):
         return (finish,)
 
 
+class IsoYearExact(Exact):
+    """
+    Lookup for iso_year that doesn't use the BETWEEN optimization.
+    ISO year boundaries don't align with calendar year boundaries.
+    """
+    pass
+
+
+class IsoYearGt(GreaterThan):
+    """
+    Lookup for iso_year that doesn't use the BETWEEN optimization.
+    ISO year boundaries don't align with calendar year boundaries.
+    """
+    pass
+
+
+class IsoYearGte(GreaterThanOrEqual):
+    """
+    Lookup for iso_year that doesn't use the BETWEEN optimization.
+    ISO year boundaries don't align with calendar year boundaries.
+    """
+    pass
+
+
+class IsoYearLt(LessThan):
+    """
+    Lookup for iso_year that doesn't use the BETWEEN optimization.
+    ISO year boundaries don't align with calendar year boundaries.
+    """
+    pass
+
+
+class IsoYearLte(LessThanOrEqual):
+    """
+    Lookup for iso_year that doesn't use the BETWEEN optimization.
+    ISO year boundaries don't align with calendar year boundaries.
+    """
+    pass
+
+
 class UUIDTextMixin:
     """
     Strip hyphens from a value when filtering a UUIDField on backends without
