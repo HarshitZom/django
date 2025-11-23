@@ -323,6 +323,27 @@ class SessionTestsMixin:
             {'a test key': 'a test value'},
         )
 
+    @override_settings(SECRET_KEY='django_tests_secret_key', DEFAULT_HASHING_ALGORITHM='sha1')
+    def test_encode_with_sha1_uses_legacy_format(self):
+        # RemovedInDjango40Warning: when DEFAULT_HASHING_ALGORITHM='sha1',
+        # encode() should use the legacy format for compatibility during
+        # the transition to Django 3.1.
+        self.session = self.backend()  # Reinitialize to pick up settings
+        data = {'a test key': 'a test value'}
+        encoded = self.session.encode(data)
+        # The legacy format is base64-encoded and contains a single ':'
+        # separating the hash from the serialized data.
+        decoded_bytes = base64.b64decode(encoded.encode('ascii'))
+        self.assertIn(b':', decoded_bytes)
+        # Should be decodable
+        self.assertEqual(self.session.decode(encoded), data)
+        # Should match the known legacy format
+        expected_legacy_encoded = (
+            'OWUzNTNmNWQxNTBjOWExZmM4MmQ3NzNhMDRmMjU4NmYwNDUyNGI2NDp7ImEgdGVzd'
+            'CBrZXkiOiJhIHRlc3QgdmFsdWUifQ=='
+        )
+        self.assertEqual(encoded, expected_legacy_encoded)
+
     def test_decode_failure_logged_to_security(self):
         bad_encode = base64.b64encode(b'flaskdj:alkdjf').decode('ascii')
         with self.assertLogs('django.security.SuspiciousSession', 'WARNING') as cm:
