@@ -984,6 +984,23 @@ class FormsFormsetTestCase(SimpleTestCase):
         self.assertFalse(formset.is_valid())
         self.assertEqual(formset.non_form_errors(), ['You may only specify a drink once.'])
 
+    def test_non_form_errors_has_nonform_css_class(self):
+        """
+        Non-form errors should have the 'nonform' CSS class, similar to how
+        Form.non_field_errors() adds the 'nonfield' CSS class.
+        """
+        data = {
+            'drinks-TOTAL_FORMS': '2',
+            'drinks-INITIAL_FORMS': '0',
+            'drinks-MIN_NUM_FORMS': '0',
+            'drinks-MAX_NUM_FORMS': '0',
+            'drinks-0-name': 'Gin and Tonic',
+            'drinks-1-name': 'Gin and Tonic',
+        }
+        formset = FavoriteDrinksFormSet(data, prefix='drinks')
+        self.assertFalse(formset.is_valid())
+        self.assertIn('errorlist nonform', str(formset.non_form_errors()))
+
     def test_formset_iteration(self):
         """Formset instances are iterable."""
         ChoiceFormset = formset_factory(Choice, extra=3)
