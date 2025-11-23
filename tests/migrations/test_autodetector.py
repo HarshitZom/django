@@ -1128,6 +1128,32 @@ class AutodetectorTests(TestCase):
         self.assertOperationTypes(changes, 'otherapp', 0, ["RenameField"])
         self.assertOperationAttributes(changes, 'otherapp', 0, 0, old_name="author", new_name="writer")
 
+    def test_rename_model_and_field(self):
+        """
+        Tests autodetection of renamed models and fields at the same time.
+        Regression test for bug where renaming a model and one of its fields
+        simultaneously caused a KeyError in generate_renamed_fields.
+        """
+        # Before: MyModel with my_field
+        before = [ModelState("testapp", "MyModel", [
+            ("id", models.AutoField(primary_key=True)),
+            ("my_field", models.CharField(max_length=200)),
+        ])]
+        # After: MyModel2 with my_field2
+        after = [ModelState("testapp", "MyModel2", [
+            ("id", models.AutoField(primary_key=True)),
+            ("my_field2", models.CharField(max_length=200)),
+        ])]
+        changes = self.get_changes(
+            before, after,
+            MigrationQuestioner({"ask_rename_model": True, "ask_rename": True}),
+        )
+        # Should detect both RenameModel and RenameField
+        self.assertNumberMigrations(changes, 'testapp', 1)
+        self.assertOperationTypes(changes, 'testapp', 0, ["RenameModel", "RenameField"])
+        self.assertOperationAttributes(changes, 'testapp', 0, 0, old_name="MyModel", new_name="MyModel2")
+        self.assertOperationAttributes(changes, 'testapp', 0, 1, old_name="my_field", new_name="my_field2")
+
     def test_rename_model_with_fks_in_different_position(self):
         """
         #24537 - The order of fields in a model does not influence
