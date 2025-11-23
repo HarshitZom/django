@@ -167,3 +167,37 @@ class ForeignKeyTests(TestCase):
 
     def test_manager_class_getitem(self):
         self.assertIs(models.ForeignKey["Foo"], models.ForeignKey)
+
+    @isolate_apps("model_fields")
+    def test_db_collation_propagation(self):
+        """
+        Test that ForeignKey.db_parameters() includes collation from the
+        target field's db_parameters().
+        """
+        from django.db import connection
+
+        class Account(models.Model):
+            id = models.CharField(primary_key=True, max_length=22, db_collation="utf8_bin")
+
+            class Meta:
+                app_label = "model_fields"
+
+        class Profile(models.Model):
+            account = models.ForeignKey(Account, on_delete=models.CASCADE)
+
+            class Meta:
+                app_label = "model_fields"
+
+        # Get the foreign key field
+        fk_field = Profile._meta.get_field("account")
+        target_field = Account._meta.get_field("id")
+
+        # Get db_parameters for both fields
+        target_params = target_field.db_parameters(connection)
+        fk_params = fk_field.db_parameters(connection)
+
+        # Verify that the target field has collation
+        self.assertEqual(target_params.get("collation"), "utf8_bin")
+
+        # Verify that the foreign key field propagates the collation
+        self.assertEqual(fk_params.get("collation"), "utf8_bin")

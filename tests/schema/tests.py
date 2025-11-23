@@ -4704,3 +4704,102 @@ class SchemaTests(TransactionTestCase):
             if connection.vendor == "postgresql":
                 with connection.cursor() as cursor:
                     cursor.execute("DROP COLLATION IF EXISTS case_insensitive")
+
+    @isolate_apps("schema")
+    @skipUnlessDBFeature("supports_collation_on_charfield")
+    def test_db_collation_foreignkey_propagation(self):
+        """
+        Test that db_collation is propagated from a primary key field
+        to foreign key fields referencing it.
+        """
+        collation = connection.features.test_collations.get("non_default")
+        if not collation:
+            self.skipTest("Language collations are not supported.")
+
+        # Create a model with a CharField primary key with db_collation
+        class Account(Model):
+            id = CharField(primary_key=True, max_length=22, db_collation=collation)
+
+            class Meta:
+                app_label = "schema"
+
+        # Create models with foreign keys to Account
+        class Address(Model):
+            account = ForeignKey(Account, on_delete=CASCADE)
+
+            class Meta:
+                app_label = "schema"
+
+        class Profile(Model):
+            account = ForeignKey(Account, on_delete=CASCADE, null=True)
+
+            class Meta:
+                app_label = "schema"
+
+        self.isolated_local_models = [Account, Address, Profile]
+
+        # Create the tables
+        with connection.schema_editor() as editor:
+            editor.create_model(Account)
+            editor.create_model(Address)
+            editor.create_model(Profile)
+
+        # Verify that the primary key has the collation
+        self.assertEqual(
+            self.get_column_collation(Account._meta.db_table, "id"),
+            collation,
+        )
+
+        # Verify that the foreign key columns also have the same collation
+        self.assertEqual(
+            self.get_column_collation(Address._meta.db_table, "account_id"),
+            collation,
+        )
+        self.assertEqual(
+            self.get_column_collation(Profile._meta.db_table, "account_id"),
+            collation,
+        )
+
+    @isolate_apps("schema")
+    @skipUnlessDBFeature("supports_collation_on_charfield")
+    def test_db_collation_onetoone_propagation(self):
+        """
+        Test that db_collation is propagated from a primary key field
+        to OneToOneField fields referencing it.
+        """
+        collation = connection.features.test_collations.get("non_default")
+        if not collation:
+            self.skipTest("Language collations are not supported.")
+
+        # Create a model with a CharField primary key with db_collation
+        class Account(Model):
+            id = CharField(primary_key=True, max_length=22, db_collation=collation)
+
+            class Meta:
+                app_label = "schema"
+
+        # Create a model with a OneToOneField to Account
+        class Profile(Model):
+            account = OneToOneField(Account, on_delete=CASCADE)
+
+            class Meta:
+                app_label = "schema"
+
+        self.isolated_local_models = [Account, Profile]
+
+        # Create the tables
+        with connection.schema_editor() as editor:
+            editor.create_model(Account)
+            editor.create_model(Profile)
+
+        # Verify that the primary key has the collation
+        self.assertEqual(
+            self.get_column_collation(Account._meta.db_table, "id"),
+            collation,
+        )
+
+        # Verify that the OneToOneField column also has the same collation
+        self.assertEqual(
+            self.get_column_collation(Profile._meta.db_table, "account_id"),
+            collation,
+        )
