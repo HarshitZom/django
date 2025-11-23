@@ -458,6 +458,21 @@ class AuthenticationFormTest(TestDataMixin, TestCase):
         form = AuthenticationForm()
         self.assertEqual(form.fields['username'].widget.attrs.get('autocapitalize'), 'none')
 
+    def test_username_field_max_length_rendered(self):
+        form = AuthenticationForm()
+        # max_length should be set on the field
+        self.assertEqual(form.fields['username'].max_length, 150)
+        # maxlength should be rendered as an HTML attribute
+        self.assertEqual(form.fields['username'].widget.attrs.get('maxlength'), '150')
+
+    @override_settings(AUTH_USER_MODEL='auth_tests.CustomEmailField')
+    def test_username_field_maxlength_html_attribute_with_custom_user_model(self):
+        # When using a custom user model with a different max_length, the
+        # maxlength HTML attribute should match
+        form = AuthenticationForm()
+        self.assertEqual(form.fields['username'].max_length, 255)
+        self.assertEqual(form.fields['username'].widget.attrs.get('maxlength'), '255')
+
     def test_username_field_label_empty_string(self):
 
         class CustomAuthenticationForm(AuthenticationForm):
