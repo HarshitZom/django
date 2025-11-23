@@ -331,6 +331,54 @@ class ProxyModelTests(TestCase):
         resp = StateProxy.objects.select_related().get(name="New South Wales")
         self.assertEqual(resp.name, "New South Wales")
 
+    def test_select_related_only_with_proxy(self):
+        """
+        Regression test for #XXXXX: select_related() with only() should work
+        correctly when related model is a proxy model.
+        """
+        country = Country.objects.create(name="Australia")
+        state = State.objects.create(name="New South Wales", country=country)
+
+        # Test select_related() + only() with proxy model
+        resp = StateProxy.objects.select_related("country").only("country__name").first()
+        self.assertEqual(resp.country.name, "Australia")
+
+        # Test the reverse: Model with FK to proxy model
+        contributor = ProxyTrackerUser.objects.create(
+            name="Contributor", status="contrib"
+        )
+        issue = Issue.objects.create(
+            summary="Test issue",
+            assignee=contributor,
+        )
+
+        # Test select_related() + only() when FK points to proxy model
+        resp = Issue.objects.select_related("assignee").only("assignee__name").first()
+        self.assertEqual(resp.assignee.name, "Contributor")
+
+        # Test with proxy of proxy
+        someone = BaseUser.objects.create(name="Someone")
+        bug = Bug.objects.create(
+            summary="Fix this",
+            version="1.1beta",
+            assignee=contributor,
+            reporter=someone,
+        )
+
+        improvement = Improvement.objects.create(
+            summary="Improve that",
+            version="1.1beta",
+            assignee=contributor,
+            reporter=contributor,
+            associated_bug=ProxyProxyBug.objects.all()[0],
+        )
+
+        # Test select_related() + only() with proxy of proxy model
+        resp = ProxyImprovement.objects.select_related("associated_bug").only(
+            "associated_bug__version"
+        ).first()
+        self.assertEqual(resp.associated_bug.version, "1.1beta")
+
     def test_filter_proxy_relation_reverse(self):
         tu = TrackerUser.objects.create(name="Contributor", status="contrib")
         ptu = ProxyTrackerUser.objects.get()
