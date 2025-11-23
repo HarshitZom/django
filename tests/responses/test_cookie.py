@@ -118,3 +118,53 @@ class DeleteCookieTests(SimpleTestCase):
                 cookie_name = '__%s-c' % prefix
                 response.delete_cookie(cookie_name)
                 self.assertIs(response.cookies[cookie_name]['secure'], True)
+
+    def test_delete_cookie_samesite(self):
+        """delete_cookie() preserves the samesite attribute."""
+        response = HttpResponse()
+        response.delete_cookie('c', samesite='Lax')
+        self.assertEqual(response.cookies['c']['samesite'], 'Lax')
+        response.delete_cookie('c', samesite='Strict')
+        self.assertEqual(response.cookies['c']['samesite'], 'Strict')
+        response.delete_cookie('c', samesite='None')
+        self.assertEqual(response.cookies['c']['samesite'], 'None')
+
+    def test_delete_cookie_secure_samesite_none(self):
+        """
+        delete_cookie() can set secure=True with samesite='None' to ensure
+        browsers don't ignore the Set-Cookie header.
+        """
+        response = HttpResponse()
+        response.delete_cookie('c', samesite='None', secure=True)
+        self.assertEqual(response.cookies['c']['samesite'], 'None')
+        self.assertIs(response.cookies['c']['secure'], True)
+
+    def test_delete_cookie_httponly(self):
+        """delete_cookie() preserves the httponly attribute."""
+        response = HttpResponse()
+        response.delete_cookie('c', httponly=True)
+        self.assertIs(response.cookies['c']['httponly'], True)
+
+    def test_delete_cookie_secure(self):
+        """delete_cookie() preserves the secure attribute."""
+        response = HttpResponse()
+        response.delete_cookie('c', secure=True)
+        self.assertIs(response.cookies['c']['secure'], True)
+
+    def test_delete_cookie_all_attributes(self):
+        """delete_cookie() can set all cookie attributes."""
+        response = HttpResponse()
+        response.delete_cookie(
+            'c',
+            path='/foo/',
+            domain='example.com',
+            secure=True,
+            httponly=True,
+            samesite='Strict',
+        )
+        cookie = response.cookies['c']
+        self.assertEqual(cookie['path'], '/foo/')
+        self.assertEqual(cookie['domain'], 'example.com')
+        self.assertIs(cookie['secure'], True)
+        self.assertIs(cookie['httponly'], True)
+        self.assertEqual(cookie['samesite'], 'Strict')

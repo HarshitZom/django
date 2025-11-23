@@ -890,14 +890,26 @@ Methods
 
         Using ``samesite='None'`` (string) was allowed.
 
-.. method:: HttpResponse.delete_cookie(key, path='/', domain=None)
+.. method:: HttpResponse.delete_cookie(key, path='/', domain=None, samesite=None, secure=False, httponly=False)
 
     Deletes the cookie with the given key. Fails silently if the key doesn't
     exist.
 
-    Due to the way cookies work, ``path`` and ``domain`` should be the same
-    values you used in ``set_cookie()`` -- otherwise the cookie may not be
-    deleted.
+    Due to the way cookies work, ``path``, ``domain``, ``samesite``, ``secure``,
+    and ``httponly`` should be the same values you used in ``set_cookie()`` --
+    otherwise the cookie may not be deleted.
+
+    The ``secure`` argument is automatically set to ``True`` if the cookie name
+    starts with ``__Secure-`` or ``__Host-`` to prevent browsers from ignoring
+    the cookie deletion.
+
+    .. versionchanged:: 4.2
+
+        The ``samesite``, ``secure``, and ``httponly`` arguments were added to
+        allow matching the cookie attributes that were set when the cookie was
+        created. This ensures that modern browsers (Chrome and Firefox) don't
+        ignore the cookie deletion, particularly for cookies with
+        ``samesite='None'`` which require ``secure=True``.
 
 .. method:: HttpResponse.close()
 
