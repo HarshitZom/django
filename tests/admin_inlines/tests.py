@@ -472,6 +472,123 @@ class TestInline(TestDataMixin, TestCase):
             html=True
         )
 
+    def test_get_inlines_hook(self):
+        """
+        The get_inlines() hook allows customization of inlines based on
+        request and object.
+        """
+        class CustomInline1(TabularInline):
+            model = Inner2
+
+        class CustomInline2(TabularInline):
+            model = Inner3
+
+        class CustomHolderAdmin(ModelAdmin):
+            inlines = [InnerInline]
+
+            def get_inlines(self, request, obj=None):
+                # Return different inlines based on whether we're adding or changing
+                if obj is None:
+                    return [CustomInline1]
+                return [CustomInline2]
+
+        modeladmin = CustomHolderAdmin(Holder, admin_site)
+
+        # Test for add view (obj=None)
+        request = self.factory.get(reverse('admin:admin_inlines_holder_add'))
+        request.user = self.superuser
+        inline_instances = modeladmin.get_inline_instances(request, obj=None)
+        self.assertEqual(len(inline_instances), 1)
+        self.assertEqual(inline_instances[0].model, Inner2)
+
+        # Test for change view (obj exists)
+        holder = Holder.objects.create(dummy=1)
+        request = self.factory.get(
+            reverse('admin:admin_inlines_holder_change', args=(holder.id,))
+        )
+        request.user = self.superuser
+        inline_instances = modeladmin.get_inline_instances(request, obj=holder)
+        self.assertEqual(len(inline_instances), 1)
+        self.assertEqual(inline_instances[0].model, Inner3)
+
+    def test_get_inlines_hook_with_request(self):
+        """
+        The get_inlines() hook can use request information to determine
+        which inlines to show.
+        """
+        class AdminInline(TabularInline):
+            model = Inner2
+
+        class NonAdminInline(TabularInline):
+            model = Inner3
+
+        class RequestBasedHolderAdmin(ModelAdmin):
+            inlines = [InnerInline]
+
+            def get_inlines(self, request, obj=None):
+                # Return different inlines based on user permissions
+                if request.user.is_superuser:
+                    return [AdminInline]
+                return [NonAdminInline]
+
+        modeladmin = RequestBasedHolderAdmin(Holder, admin_site)
+
+        # Test for superuser
+        request = self.factory.get(reverse('admin:admin_inlines_holder_add'))
+        request.user = self.superuser
+        inline_instances = modeladmin.get_inline_instances(request)
+        self.assertEqual(len(inline_instances), 1)
+        self.assertEqual(inline_instances[0].model, Inner2)
+
+        # Test for non-superuser with permissions
+        regular_user = User.objects.create_user(
+            username='regular', password='secret'
+        )
+        # Add necessary permissions to view the inline
+        content_type = ContentType.objects.get_for_model(Inner3)
+        permission = Permission.objects.get(
+            codename='view_inner3',
+            content_type=content_type,
+        )
+        regular_user.user_permissions.add(permission)
+        request.user = regular_user
+        inline_instances = modeladmin.get_inline_instances(request)
+        self.assertEqual(len(inline_instances), 1)
+        self.assertEqual(inline_instances[0].model, Inner3)
+
+    def test_get_inlines_default_behavior(self):
+        """
+        The default get_inlines() implementation returns self.inlines.
+        """
+        class DefaultHolderAdmin(ModelAdmin):
+            inlines = [InnerInline]
+
+        modeladmin = DefaultHolderAdmin(Holder, admin_site)
+        request = self.factory.get(reverse('admin:admin_inlines_holder_add'))
+        request.user = self.superuser
+
+        # Test that default behavior returns self.inlines
+        inlines = modeladmin.get_inlines(request)
+        self.assertEqual(inlines, [InnerInline])
+
+    def test_get_inlines_empty_list(self):
+        """
+        get_inlines() can return an empty list to show no inlines.
+        """
+        class NoInlinesHolderAdmin(ModelAdmin):
+            inlines = [InnerInline]
+
+            def get_inlines(self, request, obj=None):
+                # Don't show any inlines
+                return []
+
+        modeladmin = NoInlinesHolderAdmin(Holder, admin_site)
+        request = self.factory.get(reverse('admin:admin_inlines_holder_add'))
+        request.user = self.superuser
+
+        inline_instances = modeladmin.get_inline_instances(request)
+        self.assertEqual(len(inline_instances), 0)
+
 
 @override_settings(ROOT_URLCONF='admin_inlines.urls')
 class TestInlineMedia(TestDataMixin, TestCase):
