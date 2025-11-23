@@ -151,3 +151,15 @@ class FunctionTests(SimpleTestCase):
             self.assertEqual(floatformat(15.2042, "-3"), "15.204")
             self.assertEqual(floatformat(Decimal("1.2345"), 2), "1.23")
             self.assertEqual(floatformat(Decimal("15.2042"), -3), "15.204")
+
+    def test_zero_decimal_with_zero_precision(self):
+        """
+        floatformat should not crash when formatting zero values with trailing
+        decimals (e.g., '0.00', Decimal('0.00')) with zero precision.
+        """
+        self.assertEqual(floatformat("0.00", 0), "0")
+        self.assertEqual(floatformat(Decimal("0.00"), 0), "0")
+        self.assertEqual(floatformat("0.000", 0), "0")
+        self.assertEqual(floatformat(Decimal("0.0000"), 0), "0")
+        self.assertEqual(floatformat("0.00", 1), "0.0")
+        self.assertEqual(floatformat(Decimal("0.00"), 2), "0.00")
