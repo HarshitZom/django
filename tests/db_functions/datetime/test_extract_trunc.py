@@ -1395,3 +1395,73 @@ class DateFunctionWithTimeZoneTests(DateFunctionTests):
                     DTModel.objects.annotate(
                         hour_melb=Trunc('start_time', 'hour', tzinfo=melb),
                     ).get()
+
+    @skipIfDBFeature('is_mocked')
+    @skipUnlessDBFeature('has_zoneinfo_database')
+    def test_trunc_extract_with_etc_gmt_timezone(self):
+        """
+        Test that Trunc and Extract work correctly with Etc/GMT timezones.
+        Etc/GMT-10 means UTC+10 (10 hours east of UTC).
+
+        This test is particularly important for PostgreSQL to ensure that
+        named timezones like 'Etc/GMT-10' are not incorrectly modified by
+        the _prepare_tzname_delta method.
+
+        Note: This test is skipped for SQLite as it doesn't properly support
+        Etc/GMT timezones.
+        """
+        # Skip for SQLite as it doesn't handle Etc/GMT timezones properly
+        from django.db import connection
+        if connection.vendor == 'sqlite':
+            self.skipTest('SQLite does not properly support Etc/GMT timezones')
+        # Create a datetime that's late in the day UTC, so it will be the next day in UTC+10
+        start_datetime = datetime(2015, 6, 15, 20, 30, 0)  # 8:30 PM UTC
+        end_datetime = datetime(2015, 6, 16, 14, 10, 0)
+        start_datetime = timezone.make_aware(start_datetime, is_dst=False)
+        end_datetime = timezone.make_aware(end_datetime, is_dst=False)
+        self.create_model(start_datetime, end_datetime)
+
+        # Test with pytz
+        tz_plus_10 = pytz.timezone('Etc/GMT-10')  # UTC+10
+
+        # In UTC+10, the datetime should be June 16 at 6:30 AM
+        start_datetime_plus_10 = start_datetime.astimezone(tz_plus_10)
+        self.assertEqual(start_datetime_plus_10.day, 16)
+        self.assertEqual(start_datetime_plus_10.hour, 6)
+
+        # Test Extract with Etc/GMT-10 timezone
+        model = DTModel.objects.annotate(
+            day_utc=ExtractDay('start_datetime'),
+            day_plus_10=ExtractDay('start_datetime', tzinfo=tz_plus_10),
+            hour_utc=ExtractHour('start_datetime'),
+            hour_plus_10=ExtractHour('start_datetime', tzinfo=tz_plus_10),
+        ).get()
+
+        self.assertEqual(model.day_utc, 15)
+        self.assertEqual(model.day_plus_10, 16)  # Next day in UTC+10
+        self.assertEqual(model.hour_utc, 20)
+        self.assertEqual(model.hour_plus_10, 6)  # 20:30 UTC = 06:30 UTC+10 next day
+
+        # Test Trunc with Etc/GMT-10 timezone
+        model = DTModel.objects.annotate(
+            trunc_day_utc=TruncDay('start_datetime'),
+            trunc_day_plus_10=TruncDay('start_datetime', tzinfo=tz_plus_10),
+        ).get()
+
+        # When truncated to day in UTC+10, should be midnight of June 16 in that timezone
+        expected_trunc_plus_10 = timezone.make_aware(
+            datetime(2015, 6, 16, 0, 0, 0), tz_plus_10
+        )
+        self.assertEqual(model.trunc_day_plus_10, expected_trunc_plus_10)
+
+        if zoneinfo is not None:
+            # Test with zoneinfo as well
+            tz_plus_10_zoneinfo = zoneinfo.ZoneInfo('Etc/GMT-10')
+
+            model = DTModel.objects.annotate(
+                day_plus_10_zi=ExtractDay('start_datetime', tzinfo=tz_plus_10_zoneinfo),
+                hour_plus_10_zi=ExtractHour('start_datetime', tzinfo=tz_plus_10_zoneinfo),
+            ).get()
+
+            self.assertEqual(model.day_plus_10_zi, 16)
+            self.assertEqual(model.hour_plus_10_zi, 6)

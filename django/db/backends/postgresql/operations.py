@@ -44,10 +44,15 @@ class DatabaseOperations(BaseDatabaseOperations):
         return "DATE_TRUNC('%s', %s)" % (lookup_type, field_name)
 
     def _prepare_tzname_delta(self, tzname):
-        if '+' in tzname:
-            return tzname.replace('+', '-')
-        elif '-' in tzname:
-            return tzname.replace('-', '+')
+        # Check if tzname is an offset string (e.g., '+10' or '-05:30')
+        # Only reverse signs for offset strings, not for named timezones
+        if tzname and tzname[0] in ('+', '-'):
+            # This is a UTC offset string like '+10' or '-05:30'
+            # PostgreSQL's AT TIME ZONE uses the opposite sign convention
+            if tzname[0] == '+':
+                return '-' + tzname[1:]
+            else:
+                return '+' + tzname[1:]
         return tzname
 
     def _convert_field_to_tz(self, field_name, tzname):
