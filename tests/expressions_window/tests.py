@@ -1577,6 +1577,29 @@ class WindowFunctionTests(TestCase):
         with self.assertRaisesMessage(NotImplementedError, msg):
             list(qs.exclude(window=1, department="Accounting"))
 
+    def test_aggregate_over_window_annotation(self):
+        """
+        Test that aggregations can be performed over window function annotations
+        by using a subquery approach.
+        """
+        # Annotate with a cumulative sum using Window
+        qs = Employee.objects.annotate(
+            cumulative_salary=Window(
+                Sum("salary"),
+                order_by=F("hire_date").asc(),
+            )
+        )
+        # Aggregate over the window function annotation
+        result = qs.aggregate(
+            total_salary=Sum("salary"),
+            total_cumulative=Sum("cumulative_salary"),
+        )
+        # The total salary should equal sum of all salaries
+        total = Employee.objects.aggregate(total=Sum("salary"))["total"]
+        self.assertEqual(result["total_salary"], total)
+        # The total_cumulative should be the sum of all cumulative values
+        self.assertIsNotNone(result["total_cumulative"])
+
 
 class WindowUnsupportedTests(TestCase):
     def test_unsupported_backend(self):

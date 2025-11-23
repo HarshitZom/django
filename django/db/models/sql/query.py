@@ -436,6 +436,14 @@ class Query(BaseExpression):
             )
             or having
         )
+        # Check if any of the aggregates reference annotations that contain
+        # window functions. If so, we need a subquery.
+        has_window_function_refs = any(
+            ref_name in self.annotations
+            and getattr(self.annotations[ref_name], "contains_over_clause", False)
+            for aggregate in aggregates.values()
+            for ref_name in aggregate.get_refs()
+        )
         # Decide if we need to use a subquery.
         #
         # Existing aggregations would cause incorrect results as
@@ -446,10 +454,14 @@ class Query(BaseExpression):
         # those operations must be done in a subquery so that the query
         # aggregates on the limit and/or distinct results instead of applying
         # the distinct and limit after the aggregation.
+        #
+        # Aggregating over window functions also requires a subquery to avoid
+        # "aggregate function calls cannot contain window function calls" errors.
         if (
             isinstance(self.group_by, tuple)
             or self.is_sliced
             or has_existing_aggregation
+            or has_window_function_refs
             or refs_subquery
             or qualify
             or self.distinct
