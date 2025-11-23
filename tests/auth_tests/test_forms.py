@@ -931,6 +931,16 @@ class UserChangeFormTest(TestDataMixin, TestCase):
             form.fields["username"].widget.attrs.get("autocapitalize"), "none"
         )
 
+    def test_password_help_text_url(self):
+        """
+        Test that the password help_text generates the correct URL using the
+        primary key, which works correctly even when accessed via to_field.
+        """
+        user = User.objects.get(username="testclient")
+        form = UserChangeForm(instance=user)
+        expected_url = f"../../{user.pk}/password/"
+        self.assertIn(expected_url, form.fields["password"].help_text)
+
 
 @override_settings(TEMPLATES=AUTH_TEMPLATES)
 class PasswordResetFormTest(TestDataMixin, TestCase):
