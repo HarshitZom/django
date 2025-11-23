@@ -1,5 +1,7 @@
-from django.db.models import F, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.test import SimpleTestCase
+
+from .models import Tag
 
 
 class QTests(SimpleTestCase):
@@ -111,3 +113,46 @@ class QTests(SimpleTestCase):
         q = q1 & q2
         path, args, kwargs = q.deconstruct()
         self.assertEqual(Q(*args, **kwargs), q)
+
+    def test_combine_with_conditional_expression(self):
+        # Regression test for combining Q with expressions that have
+        # conditional=True, like Exists. Both Q() & Exists() and
+        # Exists() & Q() should work (commutative).
+        exists_expr = Exists(Tag.objects.filter(name=OuterRef('name')))
+
+        # Test Q() & Exists(...)
+        q1 = Q() & exists_expr
+        self.assertIsInstance(q1, Q)
+        self.assertEqual(len(q1.children), 1)
+        self.assertIsInstance(q1.children[0], Exists)
+
+        # Test Exists(...) & Q()
+        q2 = exists_expr & Q()
+        self.assertIsInstance(q2, Q)
+
+        # Test Q(condition) & Exists(...)
+        q3 = Q(name='test') & exists_expr
+        self.assertIsInstance(q3, Q)
+        self.assertEqual(len(q3.children), 2)
+
+        # Test Exists(...) & Q(condition)
+        q4 = exists_expr & Q(name='test')
+        self.assertIsInstance(q4, Q)
+        self.assertEqual(len(q4.children), 2)
+
+        # Test with OR operator as well
+        q5 = Q(name='test') | exists_expr
+        self.assertIsInstance(q5, Q)
+
+        q6 = exists_expr | Q(name='test')
+        self.assertIsInstance(q6, Q)
+
+    def test_deconstruct_conditional_expression(self):
+        # Test that deconstructing Q with a conditional expression works
+        exists_expr = Exists(Tag.objects.filter(name=OuterRef('name')))
+        q = Q(exists_expr)
+        path, args, kwargs = q.deconstruct()
+        self.assertEqual(path, 'django.db.models.Q')
+        self.assertEqual(len(args), 1)
+        self.assertIsInstance(args[0], Exists)
+        self.assertEqual(kwargs, {})
