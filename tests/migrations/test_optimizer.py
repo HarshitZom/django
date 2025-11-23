@@ -129,6 +129,66 @@ class OptimizerTests(SimpleTestCase):
             ],
         )
 
+    def test_create_alter_model_managers(self):
+        """
+        CreateModel should absorb AlterModelManagers.
+        """
+        managers = [("objects", EmptyManager())]
+        self.assertOptimizesTo(
+            [
+                migrations.CreateModel("Foo", fields=[]),
+                migrations.AlterModelManagers("Foo", managers=managers),
+            ],
+            [
+                migrations.CreateModel("Foo", fields=[], managers=managers),
+            ],
+        )
+
+    def test_create_model_with_managers_and_alter_managers(self):
+        """
+        CreateModel should absorb AlterModelManagers and replace the managers.
+        """
+        initial_managers = [("initial_mgr", EmptyManager())]
+        new_managers = [("objects", EmptyManager())]
+        self.assertOptimizesTo(
+            [
+                migrations.CreateModel("Foo", fields=[], managers=initial_managers),
+                migrations.AlterModelManagers("Foo", managers=new_managers),
+            ],
+            [
+                migrations.CreateModel("Foo", fields=[], managers=new_managers),
+            ],
+        )
+
+    def test_create_model_with_managers_options_and_alter_managers(self):
+        """
+        CreateModel should absorb AlterModelManagers while preserving fields,
+        options, and bases.
+        """
+        initial_managers = [("initial_mgr", EmptyManager())]
+        new_managers = [("objects", EmptyManager())]
+        self.assertOptimizesTo(
+            [
+                migrations.CreateModel(
+                    name="Foo",
+                    fields=[("name", models.CharField(max_length=255))],
+                    options={"verbose_name": "Foo"},
+                    bases=(UnicodeModel,),
+                    managers=initial_managers,
+                ),
+                migrations.AlterModelManagers("Foo", managers=new_managers),
+            ],
+            [
+                migrations.CreateModel(
+                    name="Foo",
+                    fields=[("name", models.CharField(max_length=255))],
+                    options={"verbose_name": "Foo"},
+                    bases=(UnicodeModel,),
+                    managers=new_managers,
+                ),
+            ],
+        )
+
     def test_create_model_and_remove_model_options(self):
         self.assertOptimizesTo(
             [
@@ -195,6 +255,23 @@ class OptimizerTests(SimpleTestCase):
     def test_create_alter_owrt_delete_model(self):
         self._test_create_alter_foo_delete_model(
             migrations.AlterOrderWithRespectTo("Foo", "a")
+        )
+
+    def test_create_alter_managers_delete_model(self):
+        """
+        CreateModel, AlterModelManagers, and DeleteModel should collapse into
+        nothing.
+        """
+        managers = [("objects", EmptyManager())]
+        self.assertOptimizesTo(
+            [
+                migrations.CreateModel(
+                    "Foo", [("name", models.CharField(max_length=255))]
+                ),
+                migrations.AlterModelManagers("Foo", managers=managers),
+                migrations.DeleteModel("Foo"),
+            ],
+            [],
         )
 
     def _test_alter_alter_model(self, alter_foo, alter_bar):
