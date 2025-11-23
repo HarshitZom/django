@@ -90,7 +90,35 @@ class DeconstructableSerializer(BaseSerializer):
 
     @staticmethod
     def _serialize_path(path):
+        # Try to split module from class path. The path is typically
+        # "module.ClassName" or "module.OuterClass.InnerClass" for nested classes.
+        # We need to find where the module path ends.
+
+        # First, try the simple case with rsplit
         module, name = path.rsplit(".", 1)
+
+        # Check if this looks like it could be a nested class by seeing if
+        # there are more components that could be class names.
+        # We do this by checking if the "module" part contains any component
+        # that looks like a class name (starts with uppercase).
+        parts = module.split(".")
+
+        # Find the last part that is likely a module (lowercase or underscore)
+        # vs a class name (starts with uppercase)
+        for i in range(len(parts) - 1, -1, -1):
+            if parts[i] and parts[i][0].islower() or parts[i].startswith("_"):
+                # This looks like a module, so everything after this is part of the class path
+                actual_module = ".".join(parts[:i+1])
+                class_path = ".".join(parts[i+1:] + [name])
+
+                if actual_module == "django.db.models":
+                    imports = {"from django.db import models"}
+                    return "models.%s" % class_path, imports
+                else:
+                    imports = {"import %s" % actual_module}
+                    return path, imports
+
+        # Fallback to original logic if we can't find a clear module boundary
         if module == "django.db.models":
             imports = {"from django.db import models"}
             name = "models.%s" % name
@@ -269,7 +297,13 @@ class TypeSerializer(BaseSerializer):
             if module == builtins.__name__:
                 return self.value.__name__, set()
             else:
-                return "%s.%s" % (module, self.value.__name__), {"import %s" % module}
+                # Use __qualname__ for better handling of nested classes,
+                # but fall back to __name__ if it contains '<locals>' which
+                # indicates a class defined inside a function/method.
+                qualname = self.value.__qualname__
+                if '<locals>' in qualname:
+                    qualname = self.value.__name__
+                return "%s.%s" % (module, qualname), {"import %s" % module}
 
 
 class UUIDSerializer(BaseSerializer):

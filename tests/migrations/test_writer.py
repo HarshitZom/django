@@ -61,6 +61,16 @@ class IntEnum(enum.IntEnum):
     B = 2
 
 
+class OuterClass:
+    class InnerClass:
+        pass
+
+
+class OuterModel:
+    class InnerField(models.CharField):
+        pass
+
+
 class OperationWriterTests(SimpleTestCase):
 
     def test_empty_signature(self):
@@ -732,6 +742,25 @@ class WriterTests(SimpleTestCase):
 
         string = MigrationWriter.serialize(models.CharField(default=DeconstructibleInstances))[0]
         self.assertEqual(string, "models.CharField(default=migrations.test_writer.DeconstructibleInstances)")
+
+    def test_serialize_nested_class(self):
+        """
+        Test serialization of nested class types (e.g., Outer.Inner).
+        """
+        string, imports = MigrationWriter.serialize(OuterClass.InnerClass)
+        self.assertEqual(string, "migrations.test_writer.OuterClass.InnerClass")
+        self.assertEqual(imports, {"import migrations.test_writer"})
+
+    def test_serialize_inner_model_field(self):
+        """
+        Test serialization of model fields that are inner classes.
+        This is the real-world scenario described in the bug report.
+        """
+        field = OuterModel.InnerField(max_length=20)
+        string, imports = MigrationWriter.serialize(field)
+        # The field should be serialized with the full path including the outer class
+        self.assertIn("migrations.test_writer.OuterModel.InnerField", string)
+        self.assertIn("import migrations.test_writer", imports)
 
     def test_register_serializer(self):
         class ComplexSerializer(BaseSerializer):
