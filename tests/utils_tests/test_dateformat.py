@@ -179,6 +179,38 @@ class DateFormatTests(SimpleTestCase):
                     expected_date,
                 )
 
+    def test_year_before_1000_full_format(self):
+        """Test that 'Y' format always returns 4-digit year with zero-padding."""
+        tests = [
+            (999, '0999'),
+            (476, '0476'),
+            (42, '0042'),
+            (4, '0004'),
+            (1, '0001'),
+        ]
+        for year, expected_date in tests:
+            with self.subTest(year=year):
+                self.assertEqual(
+                    dateformat.format(datetime(year, 9, 8, 5, 0), 'Y'),
+                    expected_date,
+                )
+
+    def test_iso_year_before_1000(self):
+        """Test that 'o' format always returns 4-digit ISO year with zero-padding."""
+        tests = [
+            (999, '0999'),
+            (476, '0476'),
+            (42, '0042'),
+            (4, '0004'),
+            (1, '0001'),
+        ]
+        for year, expected_date in tests:
+            with self.subTest(year=year):
+                self.assertEqual(
+                    dateformat.format(datetime(year, 9, 8, 5, 0), 'o'),
+                    expected_date,
+                )
+
     def test_twelve_hour_format(self):
         tests = [
             (0, '12'),
