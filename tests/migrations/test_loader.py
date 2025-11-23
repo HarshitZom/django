@@ -1,5 +1,6 @@
 import compileall
 import os
+from unittest import mock
 
 from django.db import connection, connections
 from django.db.migrations.exceptions import (
@@ -511,6 +512,42 @@ class LoaderTests(TestCase):
         loader.load_disk()
         migrations = [name for app, name in loader.disk_migrations if app == 'migrations']
         self.assertEqual(migrations, [])
+
+    @override_settings(MIGRATION_MODULES={'migrations': 'migrations.test_migrations'})
+    def test_loading_package_without_file(self):
+        """
+        In frozen environments, regular packages may not have __file__ set,
+        but they should still be loaded if they have a list __path__.
+        """
+        import sys
+        from importlib import import_module
+
+        # Import the migrations module normally first
+        module_name = 'migrations.test_migrations'
+        module = import_module(module_name)
+
+        # Store the original __file__ value
+        original_file = module.__file__
+
+        # Ensure __path__ is a list (it should be for regular packages)
+        self.assertIsInstance(module.__path__, list)
+
+        try:
+            # Simulate a frozen environment by removing __file__
+            delattr(module, '__file__')
+
+            # Create a new loader - it should still find migrations
+            loader = MigrationLoader(connection)
+            loader.load_disk()
+
+            # Verify that migrations were loaded
+            migrations = [name for app, name in loader.disk_migrations if app == 'migrations']
+            self.assertIn('0001_initial', migrations)
+            self.assertIn('0002_second', migrations)
+        finally:
+            # Restore the original __file__ attribute
+            if original_file is not None:
+                module.__file__ = original_file
 
 
 class PycLoaderTests(MigrationTestBase):

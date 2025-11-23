@@ -88,9 +88,13 @@ class MigrationLoader:
                     continue
                 raise
             else:
-                # Empty directories are namespaces.
-                # getattr() needed on PY36 and older (replace w/attribute access).
-                if getattr(module, '__file__', None) is None:
+                # PEP 420 namespace packages have a __path__ that is not a list.
+                # Regular packages should have __file__ set, but in frozen
+                # environments it may not be set, so we check __path__ instead.
+                if (
+                    getattr(module, '__file__', None) is None and
+                    not isinstance(getattr(module, '__path__', None), list)
+                ):
                     self.unmigrated_apps.add(app_config.label)
                     continue
                 # Module is not a package (e.g. migrations.py).
