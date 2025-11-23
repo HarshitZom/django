@@ -5132,6 +5132,37 @@ class ReadonlyTest(AdminFieldExtractionMixin, TestCase):
         # Related ForeignKey object not registered in admin.
         self.assertContains(response, '<div class="readonly">Chapter 1</div>', html=True)
 
+    def test_readonly_foreignkey_links_custom_admin_site(self):
+        """
+        ForeignKey readonly fields render with correct URLs when using a custom
+        AdminSite. The generated URL should use the custom admin site's URL
+        namespace, not the default 'admin' namespace.
+        """
+        chapter = Chapter.objects.create(
+            title='Chapter 1',
+            content='content',
+            book=Book.objects.create(name='Book 1'),
+        )
+        language = Language.objects.create(iso='_40', name='Test')
+        obj = ReadOnlyRelatedField.objects.create(
+            chapter=chapter,
+            language=language,
+            user=self.superuser,
+        )
+        # Access the same model through the custom admin site (admin2).
+        response = self.client.get(
+            reverse('admin2:admin_views_readonlyrelatedfield_change', args=(obj.pk,)),
+        )
+        # The URL should use the custom admin site's namespace (admin2), not 'admin'.
+        user_url = reverse('admin2:auth_user_change', args=(self.superuser.pk,))
+        self.assertContains(
+            response,
+            '<div class="readonly"><a href="%s">super</a></div>' % user_url,
+            html=True,
+        )
+        # Verify the URL contains the custom admin site prefix.
+        self.assertIn('/test_admin/admin2/', user_url)
+
     def test_readonly_manytomany_backwards_ref(self):
         """
         Regression test for #16433 - backwards references for related objects
