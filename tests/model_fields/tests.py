@@ -128,9 +128,41 @@ class BasicFieldTests(SimpleTestCase):
         self.assertLess(abstract_model_field, inherit2_model_field)
         self.assertLess(inherit1_model_field, inherit2_model_field)
 
-        self.assertNotEqual(hash(abstract_model_field), hash(inherit1_model_field))
-        self.assertNotEqual(hash(abstract_model_field), hash(inherit2_model_field))
-        self.assertNotEqual(hash(inherit1_model_field), hash(inherit2_model_field))
+        # Fields inherited from abstract models share the same creation_counter
+        # and thus have the same hash. This is a hash collision which is allowed
+        # in Python - unequal objects can have equal hashes.
+        self.assertEqual(hash(abstract_model_field), hash(inherit1_model_field))
+        self.assertEqual(hash(abstract_model_field), hash(inherit2_model_field))
+        self.assertEqual(hash(inherit1_model_field), hash(inherit2_model_field))
+
+    def test_field_hash_immutable(self):
+        """Field's hash is immutable and can be used in dicts before model assignment."""
+        # Create a field before assigning to a model
+        field = models.CharField(max_length=200)
+
+        # Store the hash before model assignment
+        hash_before = hash(field)
+
+        # Put the field in a dict using its hash
+        field_dict = {field: 'value'}
+
+        # Verify the field is in the dict
+        self.assertIn(field, field_dict)
+
+        # Assign the field to a model class
+        class TestModel(models.Model):
+            test_field = field
+
+            class Meta:
+                app_label = 'model_fields'
+
+        # The hash should remain the same after assignment
+        hash_after = hash(field)
+        self.assertEqual(hash_before, hash_after)
+
+        # The field should still be in the dict after assignment
+        self.assertIn(field, field_dict)
+        self.assertEqual(field_dict[field], 'value')
 
 
 class ChoicesTests(SimpleTestCase):
