@@ -373,3 +373,28 @@ class ModelChoiceFieldTests(TestCase):
         )
         with self.assertNumQueries(2):
             template.render(Context({'form': CategoriesForm()}))
+
+    def test_modelmultiplechoicefield_union_queryset_none(self):
+        """
+        Test that ModelMultipleChoiceField with a union queryset returns an
+        empty result when no items are selected, instead of all items.
+        Regression test for the bug where queryset.none() on combined queries
+        returned all results instead of an empty queryset.
+        """
+        # Create a form with a union queryset
+        class UnionForm(forms.Form):
+            categories = forms.ModelMultipleChoiceField(
+                queryset=Category.objects.filter(pk=self.c1.pk).union(
+                    Category.objects.filter(pk=self.c3.pk)
+                ),
+                required=False,
+            )
+
+        # Test empty submission - should return no objects
+        # This is the key test: when nothing is selected, clean() calls
+        # queryset.none() which should return 0 results, not all results
+        form = UnionForm(data={'categories': []})
+        self.assertTrue(form.is_valid())
+        selected = form.cleaned_data['categories']
+        self.assertEqual(selected.count(), 0)
+        self.assertEqual(list(selected), [])

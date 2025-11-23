@@ -1777,6 +1777,10 @@ class Query(BaseExpression):
 
     def set_empty(self):
         self.where.add(NothingNode(), AND)
+        # For combined queries, also clear the combined_queries to ensure
+        # the query actually returns no results
+        if self.combinator:
+            self.combined_queries = ()
 
     def is_empty(self):
         return any(isinstance(c, NothingNode) for c in self.where.children)

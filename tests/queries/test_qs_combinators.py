@@ -314,3 +314,32 @@ class QuerySetSetOperationTests(TestCase):
                         msg % (operation, combinator),
                     ):
                         getattr(getattr(qs, combinator)(qs), operation)()
+
+    def test_none_on_union(self):
+        qs1 = Number.objects.filter(num__lt=2)
+        qs2 = Number.objects.filter(num__gt=8)
+        union_qs = qs1.union(qs2)
+        # Calling none() on a union should return an empty queryset
+        none_qs = union_qs.none()
+        self.assertEqual(none_qs.count(), 0)
+        self.assertSequenceEqual(list(none_qs), [])
+
+    @skipUnlessDBFeature('supports_select_intersection')
+    def test_none_on_intersection(self):
+        qs1 = Number.objects.filter(num__lte=5)
+        qs2 = Number.objects.filter(num__gte=5)
+        intersection_qs = qs1.intersection(qs2)
+        # Calling none() on an intersection should return an empty queryset
+        none_qs = intersection_qs.none()
+        self.assertEqual(none_qs.count(), 0)
+        self.assertSequenceEqual(list(none_qs), [])
+
+    @skipUnlessDBFeature('supports_select_difference')
+    def test_none_on_difference(self):
+        qs1 = Number.objects.filter(num__lte=5)
+        qs2 = Number.objects.filter(num__lte=3)
+        difference_qs = qs1.difference(qs2)
+        # Calling none() on a difference should return an empty queryset
+        none_qs = difference_qs.none()
+        self.assertEqual(none_qs.count(), 0)
+        self.assertSequenceEqual(list(none_qs), [])
