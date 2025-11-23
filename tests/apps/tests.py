@@ -252,6 +252,24 @@ class AppsTests(SimpleTestCase):
         finally:
             apps.models_ready = True
 
+    def test_clear_cache_clears_swappable_cache(self):
+        """
+        clear_cache() clears the get_swappable_settings_name cache.
+        """
+        # Populate the cache by calling get_swappable_settings_name
+        result1 = apps.get_swappable_settings_name("auth.User")
+
+        # Verify cache_info shows cache has been used
+        cache_info = apps.get_swappable_settings_name.cache_info()
+        self.assertGreater(cache_info.currsize, 0)
+
+        # Clear cache
+        apps.clear_cache()
+
+        # Verify cache has been cleared
+        cache_info_after = apps.get_swappable_settings_name.cache_info()
+        self.assertEqual(cache_info_after.currsize, 0)
+
     def test_dynamic_load(self):
         """
         Makes a new model at runtime and ensures it goes into the right place.
