@@ -1108,6 +1108,37 @@ class AggregationTests(TestCase):
             lambda b: (b.name, b.authorCount)
         )
 
+    def test_random_order_with_aggregation(self):
+        """
+        Test that order_by('?') (random ordering) does not break queryset
+        aggregation by incorrectly adding RANDOM() to GROUP BY clause.
+        Regression test for issue where Random() was being added to GROUP BY.
+        """
+        # Get the count of books with at least one author, ordered randomly
+        qs = Book.objects.annotate(
+            author_count=Count('authors')
+        ).order_by('?').values('id', 'author_count')
+
+        # The query should execute without error and return correct counts
+        results = list(qs)
+
+        # Verify we get one row per book (not broken down by random ordering)
+        self.assertEqual(len(results), Book.objects.count())
+
+        # Verify the aggregation is correct (not affected by random ordering)
+        for result in results:
+            book = Book.objects.get(id=result['id'])
+            expected_count = book.authors.count()
+            self.assertEqual(result['author_count'], expected_count)
+
+        # Verify RANDOM() is not in GROUP BY clause
+        sql = str(qs.query)
+        if 'GROUP BY' in sql:
+            group_by_part = sql.split('GROUP BY')[1].split('ORDER BY')[0] if 'ORDER BY' in sql else sql.split('GROUP BY')[1]
+            # Random functions should not appear in GROUP BY
+            self.assertNotIn('RANDOM()', group_by_part)
+            self.assertNotIn('RAND()', group_by_part)
+
     def test_stddev(self):
         self.assertEqual(
             Book.objects.aggregate(StdDev('pages')),
