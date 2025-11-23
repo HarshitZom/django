@@ -205,6 +205,50 @@ class ImageFieldTests(ImageFieldTestMixin, TestCase):
         with self.assertNumQueries(0):
             self.assertEqual(qs[0].name, "Joe")
 
+    def test_post_init_not_connected_without_dimension_fields(self):
+        """
+        post_init signal is not connected when ImageField has no width_field
+        or height_field to avoid unnecessary signal processing overhead.
+        """
+        from django.db.models import signals
+
+        # Person model has no width_field or height_field
+        field = Person._meta.get_field("mugshot")
+        self.assertIsNone(field.width_field)
+        self.assertIsNone(field.height_field)
+
+        # Check that update_dimension_fields is not connected to post_init
+        # _live_receivers returns (receivers_list, )
+        live_receivers = signals.post_init._live_receivers(Person)[0]
+        field_method = field.update_dimension_fields
+        self.assertNotIn(
+            field_method,
+            live_receivers,
+            "post_init signal should not be connected for ImageField without dimension fields"
+        )
+
+    def test_post_init_connected_with_dimension_fields(self):
+        """
+        post_init signal is connected when ImageField has width_field
+        and/or height_field.
+        """
+        from django.db.models import signals
+
+        # PersonWithHeightAndWidth model has both width_field and height_field
+        field = PersonWithHeightAndWidth._meta.get_field("mugshot")
+        self.assertEqual(field.width_field, "mugshot_width")
+        self.assertEqual(field.height_field, "mugshot_height")
+
+        # Check that update_dimension_fields is connected to post_init
+        # _live_receivers returns (receivers_list, )
+        live_receivers = signals.post_init._live_receivers(PersonWithHeightAndWidth)[0]
+        field_method = field.update_dimension_fields
+        self.assertIn(
+            field_method,
+            live_receivers,
+            "post_init signal should be connected for ImageField with dimension fields"
+        )
+
 
 @skipIf(Image is None, "Pillow is required to test ImageField")
 class ImageFieldTwoDimensionsTests(ImageFieldTestMixin, TestCase):
