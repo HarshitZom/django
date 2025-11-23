@@ -22,18 +22,10 @@ def add_level_messages(storage):
     storage.add(constants.SUCCESS, 'This was a triumph.')
 
 
-class override_settings_tags(override_settings):
-    def enable(self):
-        super().enable()
-        # LEVEL_TAGS is a constant defined in the
-        # django.contrib.messages.storage.base module, so after changing
-        # settings.MESSAGE_TAGS, update that constant also.
-        self.old_level_tags = base.LEVEL_TAGS
-        base.LEVEL_TAGS = utils.get_level_tags()
-
-    def disable(self):
-        super().disable()
-        base.LEVEL_TAGS = self.old_level_tags
+# override_settings_tags is no longer needed since LEVEL_TAGS is now
+# dynamically evaluated from settings. We keep it as an alias for
+# backwards compatibility in case it's used elsewhere.
+override_settings_tags = override_settings
 
 
 class BaseTests:
