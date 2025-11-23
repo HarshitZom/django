@@ -3496,6 +3496,99 @@ class FormFieldCallbackTests(SimpleTestCase):
                 type(NewForm.base_fields[name].widget),
             )
 
+    def test_formfield_callback_in_meta(self):
+        """Test that formfield_callback can be specified in Meta class."""
+        callback_args = []
+
+        def all_required(db_field, **kwargs):
+            callback_args.append(db_field.name)
+            formfield = db_field.formfield(**kwargs)
+            if formfield:
+                formfield.required = True
+            return formfield
+
+        class PersonFormWithCallback(forms.ModelForm):
+            class Meta:
+                model = Person
+                fields = "__all__"
+                formfield_callback = all_required
+
+        form = PersonFormWithCallback()
+        # Verify callback was called
+        self.assertIn("name", callback_args)
+        # Verify that the field was made required by the callback
+        self.assertTrue(form.fields["name"].required)
+
+    def test_modelform_factory_inherits_meta_formfield_callback(self):
+        """Test that modelform_factory inherits formfield_callback from base form's Meta."""
+        callback_args = []
+
+        def all_required(db_field, **kwargs):
+            callback_args.append(db_field.name)
+            formfield = db_field.formfield(**kwargs)
+            if formfield:
+                formfield.required = True
+            return formfield
+
+        class PersonFormWithCallback(forms.ModelForm):
+            class Meta:
+                model = Person
+                fields = ["name"]
+                formfield_callback = all_required
+
+        # Clear the callback args from the base form creation
+        callback_args.clear()
+
+        # Create a factory form without explicit callback - it should inherit from base
+        FactoryForm = modelform_factory(Person, form=PersonFormWithCallback)
+
+        # Verify the callback was called during factory form creation
+        self.assertIn("name", callback_args)
+        # Create an instance and verify the field has the expected property
+        form = FactoryForm()
+        self.assertTrue(form.fields["name"].required)
+
+    def test_modelform_factory_explicit_callback_overrides_meta(self):
+        """Test that explicit formfield_callback to modelform_factory overrides Meta."""
+        base_callback_args = []
+        explicit_callback_args = []
+
+        def base_callback(db_field, **kwargs):
+            base_callback_args.append(db_field.name)
+            formfield = db_field.formfield(**kwargs)
+            if formfield:
+                formfield.required = True
+            return formfield
+
+        def explicit_callback(db_field, **kwargs):
+            explicit_callback_args.append(db_field.name)
+            formfield = db_field.formfield(**kwargs)
+            if formfield:
+                formfield.required = False
+            return formfield
+
+        class PersonFormWithCallback(forms.ModelForm):
+            class Meta:
+                model = Person
+                fields = ["name"]
+                formfield_callback = base_callback
+
+        # Clear the callback args from base form creation
+        base_callback_args.clear()
+        explicit_callback_args.clear()
+
+        # Create a factory form with explicit callback - it should override base
+        FactoryForm = modelform_factory(
+            Person, form=PersonFormWithCallback, formfield_callback=explicit_callback
+        )
+
+        # Verify the explicit callback was used (not the base callback)
+        self.assertNotIn("name", base_callback_args)
+        self.assertIn("name", explicit_callback_args)
+        # Create an instance and verify the field has the expected property
+        form = FactoryForm()
+        self.assertFalse(form.fields["name"].required)
+
 
 class LocalizedModelFormTest(TestCase):
     def test_model_form_applies_localize_to_some_fields(self):

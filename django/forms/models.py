@@ -253,6 +253,7 @@ class ModelFormOptions:
         self.help_texts = getattr(options, "help_texts", None)
         self.error_messages = getattr(options, "error_messages", None)
         self.field_classes = getattr(options, "field_classes", None)
+        self.formfield_callback = getattr(options, "formfield_callback", None)
 
 
 class ModelFormMetaclass(DeclarativeFieldsMetaclass):
@@ -303,12 +304,17 @@ class ModelFormMetaclass(DeclarativeFieldsMetaclass):
                 # fields from the model"
                 opts.fields = None
 
+            # Use formfield_callback from opts.formfield_callback if no explicit one was provided
+            callback_to_use = formfield_callback
+            if callback_to_use is None and opts.formfield_callback is not None:
+                callback_to_use = opts.formfield_callback
+
             fields = fields_for_model(
                 opts.model,
                 opts.fields,
                 opts.exclude,
                 opts.widgets,
-                formfield_callback,
+                callback_to_use,
                 opts.localized_fields,
                 opts.labels,
                 opts.help_texts,
@@ -630,13 +636,22 @@ def modelform_factory(
     # creating needs to inherit from the parent's inner meta.
     bases = (form.Meta,) if hasattr(form, "Meta") else ()
     Meta = type("Meta", bases, attrs)
+    # Use the explicitly provided formfield_callback if given, otherwise
+    # check if the base form's Meta has one defined.
     if formfield_callback:
         Meta.formfield_callback = staticmethod(formfield_callback)
+    elif hasattr(form, "Meta") and hasattr(form.Meta, "formfield_callback"):
+        # Inherit the formfield_callback from the base form's Meta
+        Meta.formfield_callback = form.Meta.formfield_callback
     # Give this new form class a reasonable name.
     class_name = model.__name__ + "Form"
 
     # Class attributes for the new form class.
-    form_class_attrs = {"Meta": Meta, "formfield_callback": formfield_callback}
+    # If no explicit formfield_callback was provided, inherit from base form's Meta
+    callback_to_use = formfield_callback
+    if callback_to_use is None and hasattr(form, "Meta") and hasattr(form.Meta, "formfield_callback"):
+        callback_to_use = form.Meta.formfield_callback
+    form_class_attrs = {"Meta": Meta, "formfield_callback": callback_to_use}
 
     if getattr(Meta, "fields", None) is None and getattr(Meta, "exclude", None) is None:
         raise ImproperlyConfigured(
