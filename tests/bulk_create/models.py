@@ -136,3 +136,32 @@ class RelatedModel(models.Model):
     name = models.CharField(max_length=15, null=True)
     country = models.OneToOneField(Country, models.CASCADE, primary_key=True)
     big_auto_fields = models.ManyToManyField(BigAutoFieldModel)
+
+
+class MixedCaseDbColumnModel(models.Model):
+    """
+    Model to test bulk_create with mixed case db_column names.
+    This simulates a legacy database with mixed case column names.
+    """
+
+    id_field = models.IntegerField(primary_key=True, db_column="ID_field")
+    name_field = models.CharField(max_length=100, db_column="Name_Field")
+    value_field = models.IntegerField(db_column="VALUE_field")
+
+    class Meta:
+        db_table = "MixedCase_Table"
+
+
+class MixedCaseDbColumnModelPartial(models.Model):
+    """
+    Model to test bulk_create where only some fields have db_column.
+    """
+
+    id = models.AutoField(primary_key=True)
+    name_field = models.CharField(max_length=100, db_column="Name_Field")
+    value = models.IntegerField()  # No db_column, uses field name
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["name_field"], name="unique_name_partial"),
+        ]

@@ -1722,11 +1722,23 @@ class SQLInsertCompiler(SQLCompiler):
 
         placeholder_rows, param_rows = self.assemble_as_sql(fields, value_rows)
 
+        # Convert field names to database column names for ON CONFLICT clause
+        update_fields_db = None
+        unique_fields_db = None
+        if self.query.update_fields:
+            update_fields_db = [
+                opts.get_field(f).column for f in self.query.update_fields
+            ]
+        if self.query.unique_fields:
+            unique_fields_db = [
+                opts.get_field(f).column for f in self.query.unique_fields
+            ]
+
         on_conflict_suffix_sql = self.connection.ops.on_conflict_suffix_sql(
             fields,
             self.query.on_conflict,
-            self.query.update_fields,
-            self.query.unique_fields,
+            update_fields_db,
+            unique_fields_db,
         )
         if (
             self.returning_fields

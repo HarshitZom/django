@@ -21,6 +21,8 @@ from django.test import (
 from .models import (
     BigAutoFieldModel,
     Country,
+    MixedCaseDbColumnModel,
+    MixedCaseDbColumnModelPartial,
     NoFields,
     NullableFields,
     Pizzeria,
@@ -772,3 +774,82 @@ class BulkCreateTests(TestCase):
     @skipIfDBFeature("supports_update_conflicts_with_target")
     def test_update_conflicts_no_unique_fields(self):
         self._test_update_conflicts([])
+
+    @skipUnlessDBFeature(
+        "supports_update_conflicts", "supports_update_conflicts_with_target"
+    )
+    def test_update_conflicts_mixed_case_db_column(self):
+        """
+        Test that bulk_create with update_conflicts works correctly when
+        fields have mixed case db_column attributes.
+        """
+        # Create initial objects
+        MixedCaseDbColumnModel.objects.bulk_create(
+            [
+                MixedCaseDbColumnModel(id_field=1, name_field="foo", value_field=100),
+                MixedCaseDbColumnModel(id_field=2, name_field="bar", value_field=200),
+            ]
+        )
+        # Update with conflicting objects
+        conflicting_objects = [
+            MixedCaseDbColumnModel(id_field=1, name_field="updated_foo", value_field=150),
+            MixedCaseDbColumnModel(id_field=2, name_field="updated_bar", value_field=250),
+        ]
+        MixedCaseDbColumnModel.objects.bulk_create(
+            conflicting_objects,
+            update_conflicts=True,
+            update_fields=["name_field", "value_field"],
+            unique_fields=["id_field"],
+        )
+        # Verify the updates
+        self.assertEqual(MixedCaseDbColumnModel.objects.count(), 2)
+        self.assertCountEqual(
+            MixedCaseDbColumnModel.objects.values("id_field", "name_field", "value_field"),
+            [
+                {"id_field": 1, "name_field": "updated_foo", "value_field": 150},
+                {"id_field": 2, "name_field": "updated_bar", "value_field": 250},
+            ],
+        )
+
+    @skipUnlessDBFeature(
+        "supports_update_conflicts", "supports_update_conflicts_with_target"
+    )
+    def test_update_conflicts_partial_db_column(self):
+        """
+        Test bulk_create with update_conflicts when only some fields have
+        db_column attributes (mixed scenario).
+        """
+        # Create initial objects
+        MixedCaseDbColumnModelPartial.objects.bulk_create(
+            [
+                MixedCaseDbColumnModelPartial(name_field="foo", value=100),
+                MixedCaseDbColumnModelPartial(name_field="bar", value=200),
+            ]
+        )
+        obj1_id = MixedCaseDbColumnModelPartial.objects.get(name_field="foo").id
+        obj2_id = MixedCaseDbColumnModelPartial.objects.get(name_field="bar").id
+
+        # Update with conflicting objects
+        conflicting_objects = [
+            MixedCaseDbColumnModelPartial(
+                name_field="foo", value=150
+            ),
+            MixedCaseDbColumnModelPartial(
+                name_field="bar", value=250
+            ),
+        ]
+        MixedCaseDbColumnModelPartial.objects.bulk_create(
+            conflicting_objects,
+            update_conflicts=True,
+            update_fields=["value"],
+            unique_fields=["name_field"],
+        )
+        # Verify the updates
+        self.assertEqual(MixedCaseDbColumnModelPartial.objects.count(), 2)
+        self.assertCountEqual(
+            MixedCaseDbColumnModelPartial.objects.values("name_field", "value"),
+            [
+                {"name_field": "foo", "value": 150},
+                {"name_field": "bar", "value": 250},
+            ],
+        )
