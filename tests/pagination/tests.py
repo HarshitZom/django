@@ -265,6 +265,28 @@ class PaginationTests(SimpleTestCase):
         """
         self.assertIsInstance(Paginator([1, 2, 3], 2).page_range, type(range(0)))
 
+    def test_paginator_iteration(self):
+        """
+        Paginator should be iterable and yield Page objects.
+        """
+        from django.core.paginator import Page
+        items = list(range(1, 10))
+        paginator = Paginator(items, 3)
+        pages = list(paginator)
+
+        # Check that we get the correct number of pages
+        self.assertEqual(len(pages), 3)
+
+        # Check that each item is a Page object with the correct number
+        for i, page in enumerate(pages, start=1):
+            self.assertEqual(page.number, i)
+            self.assertIsInstance(page, Page)
+
+        # Check the content of each page
+        self.assertEqual(list(pages[0]), [1, 2, 3])
+        self.assertEqual(list(pages[1]), [4, 5, 6])
+        self.assertEqual(list(pages[2]), [7, 8, 9])
+
     def test_get_page(self):
         """
         Paginator.get_page() returns a valid page even with invalid page
