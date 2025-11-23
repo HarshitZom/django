@@ -103,6 +103,67 @@ class TemplateReloadTests(SimpleTestCase):
             },
         )
 
+    @override_settings(
+        TEMPLATES=[
+            {
+                "DIRS": [""],
+                "BACKEND": "django.template.backends.django.DjangoTemplates",
+            }
+        ]
+    )
+    def test_empty_string_in_dirs_ignored(self):
+        """
+        Empty strings in TEMPLATES DIRS should be filtered out to prevent
+        the root project directory from being watched.
+        """
+        template_dirs = autoreload.get_template_directories()
+        # Empty string should not result in current working directory being added
+        self.assertNotIn(Path.cwd(), template_dirs)
+        # Should return empty set since only empty string was provided
+        self.assertEqual(template_dirs, set())
+
+    @override_settings(
+        TEMPLATES=[
+            {
+                "DIRS": ["", EXTRA_TEMPLATES_DIR, ""],
+                "BACKEND": "django.template.backends.django.DjangoTemplates",
+            }
+        ]
+    )
+    def test_empty_strings_filtered_from_dirs(self):
+        """
+        Multiple empty strings in TEMPLATES DIRS should be filtered out,
+        while valid directories are preserved.
+        """
+        template_dirs = autoreload.get_template_directories()
+        # Should not include current working directory
+        self.assertNotIn(Path.cwd(), template_dirs)
+        # Should only include the valid directory
+        self.assertSetEqual(
+            template_dirs,
+            {EXTRA_TEMPLATES_DIR},
+        )
+
+    @override_settings(
+        TEMPLATES=[
+            {
+                "DIRS": [""],
+                "BACKEND": "django.template.backends.django.DjangoTemplates",
+            }
+        ]
+    )
+    @mock.patch("django.template.autoreload.reset_loaders")
+    def test_template_changed_not_triggered_by_empty_dir(self, mock_reset):
+        """
+        Empty string in DIRS should not cause template_changed to return True
+        for arbitrary Python files, which would break autoreload.
+        """
+        # Test that a Python file change doesn't trigger template reload
+        # when empty string is in DIRS
+        result = autoreload.template_changed(None, Path(__file__))
+        self.assertIsNone(result)
+        mock_reset.assert_not_called()
+
 
 @require_jinja2
 @override_settings(INSTALLED_APPS=["template_tests"])
