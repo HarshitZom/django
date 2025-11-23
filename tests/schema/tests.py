@@ -1207,6 +1207,66 @@ class SchemaTests(TransactionTestCase):
             BookWithO2O.objects.create(author=author, title="Django 2", pub_date=datetime.datetime.now())
         self.assertForeignKeyExists(BookWithO2O, 'author_id', 'schema_author')
 
+    def test_add_unique_nullable_field(self):
+        """
+        Tests adding a nullable field with unique=True.
+        Regression test for #33355.
+        SQLite doesn't support adding UNIQUE columns via ALTER TABLE ADD COLUMN.
+        """
+        # Create the model
+        with connection.schema_editor() as editor:
+            editor.create_model(Author)
+
+        # Ensure the unique field doesn't exist initially
+        columns = self.column_classes(Author)
+        self.assertNotIn('email', columns)
+
+        # Add a nullable unique field
+        # This should not raise an OperationalError on SQLite
+        new_field = CharField(max_length=255, unique=True, null=True, blank=True)
+        new_field.set_attributes_from_name('email')
+        with connection.schema_editor() as editor:
+            editor.add_field(Author, new_field)
+
+        # Ensure the field was added successfully
+        columns = self.column_classes(Author)
+        self.assertIn('email', columns)
+        self.assertEqual(
+            columns['email'][0],
+            connection.features.introspected_field_types['CharField']
+        )
+
+    @skipUnlessDBFeature('supports_foreign_keys')
+    def test_add_nullable_one_to_one_field(self):
+        """
+        Tests adding a nullable OneToOneField.
+        Regression test for #33355.
+        SQLite doesn't support adding UNIQUE columns via ALTER TABLE ADD COLUMN.
+        """
+        # Create two models
+        with connection.schema_editor() as editor:
+            editor.create_model(Author)
+            editor.create_model(Note)
+
+        # Ensure the OneToOneField doesn't exist initially
+        columns = self.column_classes(Note)
+        self.assertNotIn('author_id', columns)
+
+        # Add a nullable OneToOneField
+        # This should not raise an OperationalError on SQLite
+        new_field = OneToOneField(Author, CASCADE, null=True, blank=True)
+        new_field.set_attributes_from_name('author')
+        with connection.schema_editor() as editor:
+            editor.add_field(Note, new_field)
+
+        # Ensure the field was added successfully
+        columns = self.column_classes(Note)
+        self.assertIn('author_id', columns)
+        self.assertEqual(
+            columns['author_id'][0],
+            connection.features.introspected_field_types['IntegerField']
+        )
+
     def test_alter_field_fk_to_o2o(self):
         with connection.schema_editor() as editor:
             editor.create_model(Author)
