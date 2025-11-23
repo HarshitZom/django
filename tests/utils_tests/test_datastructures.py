@@ -55,6 +55,14 @@ class OrderedSetTests(SimpleTestCase):
         s.add(2)
         self.assertEqual(len(s), 2)
 
+    def test_reversed(self):
+        s = OrderedSet([1, 2, 3, 4])
+        self.assertEqual(list(reversed(s)), [4, 3, 2, 1])
+
+    def test_reversed_empty(self):
+        s = OrderedSet()
+        self.assertEqual(list(reversed(s)), [])
+
 
 class MultiValueDictTests(SimpleTestCase):
 
