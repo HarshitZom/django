@@ -1226,3 +1226,63 @@ class DateFunctionWithTimeZoneTests(DateFunctionTests):
 
         qs = DTModel.objects.filter(start_datetime__date=Trunc('start_datetime', 'day', output_field=DateField()))
         self.assertEqual(qs.count(), 2)
+
+    def test_trunc_date_func_with_timezone(self):
+        """
+        TruncDate should respect the tzinfo parameter and convert the datetime
+        to the specified timezone before extracting the date component.
+        """
+        # Create a datetime at 23:30 UTC on June 15, 2015
+        # In Melbourne (UTC+10), this is 09:30 on June 16, 2015
+        start_datetime = datetime(2015, 6, 15, 23, 30, 50, 321)
+        end_datetime = datetime(2016, 6, 15, 14, 10, 50, 123)
+        start_datetime = timezone.make_aware(start_datetime, is_dst=False)
+        end_datetime = timezone.make_aware(end_datetime, is_dst=False)
+        self.create_model(start_datetime, end_datetime)
+
+        melb = pytz.timezone('Australia/Melbourne')
+
+        # Without tzinfo, should use current timezone (UTC)
+        model_utc = DTModel.objects.annotate(
+            extracted_date=TruncDate('start_datetime')
+        ).get()
+        self.assertEqual(model_utc.extracted_date, start_datetime.date())
+
+        # With tzinfo, should use the specified timezone
+        model_melb = DTModel.objects.annotate(
+            extracted_date=TruncDate('start_datetime', tzinfo=melb)
+        ).get()
+        # In Melbourne timezone, 2015-06-15 23:30 UTC becomes 2015-06-16 09:30
+        melb_date = start_datetime.astimezone(melb).date()
+        self.assertEqual(model_melb.extracted_date, melb_date)
+        self.assertNotEqual(model_utc.extracted_date, model_melb.extracted_date)
+
+    def test_trunc_time_func_with_timezone(self):
+        """
+        TruncTime should respect the tzinfo parameter and convert the datetime
+        to the specified timezone before extracting the time component.
+        """
+        # Create a datetime at 23:30 UTC on June 15, 2015
+        # In Melbourne (UTC+10), this is 09:30 on June 16, 2015
+        start_datetime = datetime(2015, 6, 15, 23, 30, 50, 321)
+        end_datetime = datetime(2016, 6, 15, 14, 10, 50, 123)
+        start_datetime = timezone.make_aware(start_datetime, is_dst=False)
+        end_datetime = timezone.make_aware(end_datetime, is_dst=False)
+        self.create_model(start_datetime, end_datetime)
+
+        melb = pytz.timezone('Australia/Melbourne')
+
+        # Without tzinfo, should use current timezone (UTC)
+        model_utc = DTModel.objects.annotate(
+            extracted_time=TruncTime('start_datetime')
+        ).get()
+        self.assertEqual(model_utc.extracted_time, start_datetime.time())
+
+        # With tzinfo, should use the specified timezone
+        model_melb = DTModel.objects.annotate(
+            extracted_time=TruncTime('start_datetime', tzinfo=melb)
+        ).get()
+        # In Melbourne timezone, 2015-06-15 23:30 UTC becomes 2015-06-16 09:30
+        melb_time = start_datetime.astimezone(melb).time()
+        self.assertEqual(model_melb.extracted_time, melb_time)
+        self.assertNotEqual(model_utc.extracted_time, model_melb.extracted_time)
