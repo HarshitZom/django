@@ -2084,6 +2084,31 @@ class QuerysetOrderedTests(unittest.TestCase):
         self.assertIs(qs.ordered, False)
         self.assertIs(qs.order_by('num_notes').ordered, True)
 
+    def test_annotated_default_ordering(self):
+        """
+        QuerySet.ordered should be False when a model has Meta.ordering
+        but the GROUP BY clause forces ordering to be cleared.
+        """
+        # Tag has Meta.ordering = ['name']
+        qs = Tag.objects.all()
+        # Without annotation, ordering should be True
+        self.assertIs(qs.ordered, True)
+
+        # With annotation that creates GROUP BY, Meta ordering is cleared
+        qs_annotated = Tag.objects.annotate(count=Count('pk'))
+        # The ordered property should be False since the SQL won't have ORDER BY
+        self.assertIs(qs_annotated.ordered, False)
+
+        # But with explicit order_by, ordering should be preserved
+        qs_explicit = Tag.objects.annotate(count=Count('pk')).order_by('name')
+        self.assertIs(qs_explicit.ordered, True)
+
+        # values() with annotation also creates GROUP BY
+        qs_values = Tag.objects.values('name').annotate(count=Count('pk'))
+        # This should be False because values() clears default ordering
+        # and GROUP BY is present
+        self.assertIs(qs_values.ordered, False)
+
 
 @skipUnlessDBFeature('allow_sliced_subqueries_with_in')
 class SubqueryTests(TestCase):

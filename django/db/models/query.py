@@ -1225,6 +1225,12 @@ class QuerySet:
         if self.query.extra_order_by or self.query.order_by:
             return True
         elif self.query.default_ordering and self.query.get_meta().ordering:
+            # When GROUP BY is present and only Meta.ordering is used (no
+            # explicit ordering), the SQL compiler will clear the ordering.
+            # See SQLCompiler.as_sql() where order_by is set to None when
+            # self._meta_ordering is True in the presence of GROUP BY.
+            if self.query.group_by is not None:
+                return False
             return True
         else:
             return False
