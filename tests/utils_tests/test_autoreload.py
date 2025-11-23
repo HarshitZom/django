@@ -182,6 +182,30 @@ class TestChildArguments(SimpleTestCase):
             [sys.executable, '-m', 'utils_tests.test_module', 'runserver'],
         )
 
+    @mock.patch('sys.argv', ['arbitrary_script.py', 'runserver'])
+    @mock.patch('sys.warnoptions', [])
+    def test_run_as_non_django_module_non_package(self):
+        """
+        Test that a module run with `python -m foo.bar.baz` where baz.py is
+        a module (not a package with __main__.py) is correctly detected.
+        """
+        # Import the module to get a reference to it
+        from .test_module import good_module
+        # Create a mock __main__ module with the spec from good_module
+        # but simulate it being run as __main__
+        fake_main = types.ModuleType('__main__')
+        fake_main.__file__ = good_module.__file__
+        # Create a spec that mimics python -m utils_tests.test_module.good_module
+        fake_main.__spec__ = types.SimpleNamespace(
+            name='utils_tests.test_module.good_module',
+            parent='utils_tests.test_module'
+        )
+        with mock.patch.dict(sys.modules, {'__main__': fake_main}):
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, '-m', 'utils_tests.test_module.good_module', 'runserver'],
+            )
+
     @mock.patch('sys.argv', [__file__, 'runserver'])
     @mock.patch('sys.warnoptions', ['error'])
     def test_warnoptions(self):

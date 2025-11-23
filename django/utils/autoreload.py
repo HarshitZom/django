@@ -223,9 +223,22 @@ def get_child_arguments():
     # __spec__ is set when the server was started with the `-m` option,
     # see https://docs.python.org/3/reference/import.html#main-spec
     # __spec__ may not exist, e.g. when running in a Conda env.
-    if getattr(__main__, '__spec__', None) is not None and __main__.__spec__.parent:
-        args += ['-m', __main__.__spec__.parent]
-        args += sys.argv[1:]
+    if getattr(__main__, '__spec__', None) is not None:
+        spec = __main__.__spec__
+        # If the spec name is '__main__' or ends with '.__main__', this was started
+        # as a package with a __main__.py, so use the parent. Otherwise, use the
+        # full module name for a non-package module.
+        if spec.name and (spec.name == '__main__' or spec.name.endswith('.__main__')):
+            if spec.parent:
+                args += ['-m', spec.parent]
+                args += sys.argv[1:]
+            else:
+                args += sys.argv
+        elif spec.name:
+            args += ['-m', spec.name]
+            args += sys.argv[1:]
+        else:
+            args += sys.argv
     elif not py_script.exists():
         # sys.argv[0] may not exist for several reasons on Windows.
         # It may exist with a .exe extension or have a -script.py suffix.
