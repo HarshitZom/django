@@ -2,6 +2,20 @@ from django.contrib.auth.models import User
 from django.db import models
 
 
+class DescriptorField(models.IntegerField):
+    """
+    A custom field that simulates the behavior of django-positions PositionField.
+    This field's descriptor raises an exception when accessed on the model class
+    rather than an instance, which is the bug scenario described in ticket #30098.
+    """
+    def __get__(self, instance, owner):
+        if instance is None:
+            # This simulates the PositionField behavior - raises an error when
+            # accessed on the model class instead of an instance
+            raise AttributeError("DescriptorField can only be accessed via an instance")
+        return super().__get__(instance, owner)
+
+
 class Band(models.Model):
     name = models.CharField(max_length=100)
     bio = models.TextField()
@@ -45,6 +59,8 @@ class ValidationTestModel(models.Model):
     best_friend = models.OneToOneField(User, models.CASCADE, related_name='best_friend')
     # This field is intentionally 2 characters long (#16080).
     no = models.IntegerField(verbose_name="Number", blank=True, null=True)
+    # Field with descriptor that raises AttributeError when accessed on class
+    order = DescriptorField(default=0)
 
     def decade_published_in(self):
         return self.pub_date.strftime('%Y')[:3] + "0's"

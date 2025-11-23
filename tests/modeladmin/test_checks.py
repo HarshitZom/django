@@ -509,6 +509,17 @@ class ListDisplayTests(CheckTestCase):
 
         self.assertIsValid(TestModelAdmin, ValidationTestModel)
 
+    def test_valid_case_with_descriptor_field(self):
+        """
+        Regression test for #30098. A field that has a descriptor raising
+        AttributeError when accessed on the model class should not trigger
+        admin.E108 error if it's a valid model field.
+        """
+        class TestModelAdmin(ModelAdmin):
+            list_display = ('name', 'order')
+
+        self.assertIsValid(TestModelAdmin, ValidationTestModel)
+
 
 class ListDisplayLinksCheckTests(CheckTestCase):
 
