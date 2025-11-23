@@ -147,3 +147,84 @@ class ForeignKeyTests(TestCase):
         )
         with self.assertRaisesMessage(FieldError, msg):
             Related._meta.get_field('child').related_fields
+
+    @isolate_apps('model_fields')
+    def test_foreign_key_to_model_in_mixed_case_app_label(self):
+        """
+        ForeignKey should preserve the app label case when deconstructing
+        to avoid issues with mixed-case app names (e.g., 'MixedCase_App').
+        Regression test for #31246.
+        """
+        class Category(models.Model):
+            name = models.CharField(max_length=100)
+
+            class Meta:
+                app_label = 'MixedCase_App'
+
+        class Content(models.Model):
+            # ForeignKey defined with model class reference
+            category = models.ForeignKey(Category, on_delete=models.CASCADE)
+
+            class Meta:
+                app_label = 'MixedCase_App'
+
+        # Deconstruct the ForeignKey field
+        name, path, args, kwargs = Content._meta.get_field('category').deconstruct()
+
+        # The 'to' parameter should preserve the original case of the app label
+        # while lowercasing the model name: 'MixedCase_App.category'
+        self.assertEqual(kwargs['to'], 'MixedCase_App.category')
+
+    @isolate_apps('model_fields')
+    def test_foreign_key_string_reference_with_mixed_case_app_label(self):
+        """
+        ForeignKey with string reference should preserve the app label case
+        when deconstructing to avoid issues with mixed-case app names.
+        Regression test for #31246.
+        """
+        class Category(models.Model):
+            name = models.CharField(max_length=100)
+
+            class Meta:
+                app_label = 'MixedCase_App'
+
+        class Content(models.Model):
+            # ForeignKey defined with string reference (this is the bug case)
+            category = models.ForeignKey('MixedCase_App.Category', on_delete=models.CASCADE)
+
+            class Meta:
+                app_label = 'MixedCase_App'
+
+        # Deconstruct the ForeignKey field
+        name, path, args, kwargs = Content._meta.get_field('category').deconstruct()
+
+        # The 'to' parameter should preserve the original case of the app label
+        # while lowercasing the model name: 'MixedCase_App.category'
+        self.assertEqual(kwargs['to'], 'MixedCase_App.category')
+
+    @isolate_apps('model_fields')
+    def test_foreign_key_bare_model_name_with_mixed_case_app_label(self):
+        """
+        ForeignKey with bare model name (no app_label) should work correctly
+        when the app has a mixed-case name. The bare model name gets resolved
+        to the model's app_label, which should preserve case.
+        Regression test for #31246.
+        """
+        class Category(models.Model):
+            name = models.CharField(max_length=100)
+
+            class Meta:
+                app_label = 'MixedCase_App'
+
+        class Content(models.Model):
+            # ForeignKey with just model name - will be resolved to MixedCase_App.Category
+            category = models.ForeignKey('Category', on_delete=models.CASCADE)
+
+            class Meta:
+                app_label = 'MixedCase_App'
+
+        # Deconstruct the ForeignKey field
+        name, path, args, kwargs = Content._meta.get_field('category').deconstruct()
+
+        # The 'to' parameter should preserve the app label case
+        self.assertEqual(kwargs['to'], 'MixedCase_App.category')

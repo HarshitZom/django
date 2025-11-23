@@ -582,7 +582,14 @@ class ForeignObject(RelatedField):
         if self.remote_field.parent_link:
             kwargs['parent_link'] = self.remote_field.parent_link
         if isinstance(self.remote_field.model, str):
-            kwargs['to'] = self.remote_field.model.lower()
+            # If remote_field.model is a string, split it and normalize:
+            # only lowercase the model name, preserve the app_label case
+            if '.' in self.remote_field.model:
+                app_label, model_name = self.remote_field.model.split('.', 1)
+                kwargs['to'] = '%s.%s' % (app_label, model_name.lower())
+            else:
+                # Simple model name without app_label
+                kwargs['to'] = self.remote_field.model.lower()
         else:
             kwargs['to'] = self.remote_field.model._meta.label_lower
         # If swappable is True, then see if we're actually pointing to the target
@@ -1473,19 +1480,31 @@ class ManyToManyField(RelatedField):
             kwargs['db_constraint'] = self.remote_field.db_constraint
         # Rel needs more work.
         if isinstance(self.remote_field.model, str):
-            kwargs['to'] = self.remote_field.model
+            # If remote_field.model is a string, split it and normalize:
+            # only lowercase the model name, preserve the app_label case
+            if '.' in self.remote_field.model:
+                app_label, model_name = self.remote_field.model.split('.', 1)
+                kwargs['to'] = '%s.%s' % (app_label, model_name.lower())
+            else:
+                # Simple model name without app_label
+                kwargs['to'] = self.remote_field.model.lower()
         else:
             kwargs['to'] = "%s.%s" % (
                 self.remote_field.model._meta.app_label,
-                self.remote_field.model._meta.object_name,
+                self.remote_field.model._meta.model_name,
             )
         if getattr(self.remote_field, 'through', None) is not None:
             if isinstance(self.remote_field.through, str):
-                kwargs['through'] = self.remote_field.through
+                # Normalize 'through' the same way as 'to'
+                if '.' in self.remote_field.through:
+                    app_label, model_name = self.remote_field.through.split('.', 1)
+                    kwargs['through'] = '%s.%s' % (app_label, model_name.lower())
+                else:
+                    kwargs['through'] = self.remote_field.through.lower()
             elif not self.remote_field.through._meta.auto_created:
                 kwargs['through'] = "%s.%s" % (
                     self.remote_field.through._meta.app_label,
-                    self.remote_field.through._meta.object_name,
+                    self.remote_field.through._meta.model_name,
                 )
         # If swappable is True, then see if we're actually pointing to the target
         # of a swap.
