@@ -89,3 +89,49 @@ class IsolationLevelTests(TestCase):
         )
         with self.assertRaisesMessage(ImproperlyConfigured, msg):
             new_connection.cursor()
+
+
+@unittest.skipUnless(connection.vendor == 'mysql', 'MySQL tests')
+class ConnectionParamsTests(TestCase):
+
+    def test_connection_params_use_database_not_db(self):
+        """
+        Test that get_connection_params() uses 'database' instead of the
+        deprecated 'db' parameter. mysqlclient 1.3.8+ supports 'database'
+        and deprecated 'db'.
+        """
+        new_connection = connection.copy()
+        new_connection.settings_dict['NAME'] = 'test_database'
+        conn_params = new_connection.get_connection_params()
+        self.assertIn('database', conn_params)
+        self.assertEqual(conn_params['database'], 'test_database')
+        self.assertNotIn('db', conn_params)
+
+    def test_connection_params_use_password_not_passwd(self):
+        """
+        Test that get_connection_params() uses 'password' instead of the
+        deprecated 'passwd' parameter. mysqlclient 1.3.8+ supports 'password'
+        and deprecated 'passwd'.
+        """
+        new_connection = connection.copy()
+        new_connection.settings_dict['PASSWORD'] = 'test_password'
+        conn_params = new_connection.get_connection_params()
+        self.assertIn('password', conn_params)
+        self.assertEqual(conn_params['password'], 'test_password')
+        self.assertNotIn('passwd', conn_params)
+
+    def test_connection_params_empty_database(self):
+        """Test that empty database name doesn't add 'database' key."""
+        new_connection = connection.copy()
+        new_connection.settings_dict['NAME'] = ''
+        conn_params = new_connection.get_connection_params()
+        self.assertNotIn('database', conn_params)
+        self.assertNotIn('db', conn_params)
+
+    def test_connection_params_empty_password(self):
+        """Test that empty password doesn't add 'password' key."""
+        new_connection = connection.copy()
+        new_connection.settings_dict['PASSWORD'] = ''
+        conn_params = new_connection.get_connection_params()
+        self.assertNotIn('password', conn_params)
+        self.assertNotIn('passwd', conn_params)
