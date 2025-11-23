@@ -216,16 +216,27 @@ def get_child_arguments():
     executable is reported to not have the .exe extension which can cause bugs
     on reloading.
     """
-    import django.__main__
-    django_main_path = Path(django.__main__.__file__)
-    py_script = Path(sys.argv[0])
+    import __main__
 
     args = [sys.executable] + ['-W%s' % o for o in sys.warnoptions]
-    if py_script == django_main_path:
-        # The server was started with `python -m django runserver`.
-        args += ['-m', 'django']
-        args += sys.argv[1:]
-    elif not py_script.exists():
+    py_script = Path(sys.argv[0])
+
+    # Detect if the server was started with `python -m pkg_name runserver`
+    # by checking if __main__.__spec__ is set and has a parent package.
+    # __main__.__spec__ is not None if and only if Python was launched with
+    # -m or the name of a directory or zipfile. In the latter cases,
+    # __main__.__spec__.parent is the empty string.
+    # See: https://docs.python.org/3/library/__main__.html
+    if getattr(__main__, '__spec__', None) is not None:
+        spec = __main__.__spec__
+        if spec.parent:
+            # Python was started with -m pkg_name
+            args += ['-m', spec.parent]
+            args += sys.argv[1:]
+            return args
+
+    # Handle Windows-specific cases where sys.argv[0] may not exist
+    if not py_script.exists():
         # sys.argv[0] may not exist for several reasons on Windows.
         # It may exist with a .exe extension or have a -script.py suffix.
         exe_entrypoint = py_script.with_suffix('.exe')

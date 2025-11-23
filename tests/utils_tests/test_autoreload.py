@@ -160,47 +160,109 @@ class TestChildArguments(SimpleTestCase):
     @mock.patch('sys.argv', [django.__main__.__file__, 'runserver'])
     @mock.patch('sys.warnoptions', [])
     def test_run_as_module(self):
-        self.assertEqual(
-            autoreload.get_child_arguments(),
-            [sys.executable, '-m', 'django', 'runserver']
-        )
+        # Mock __main__.__spec__ to simulate `python -m django runserver`
+        import __main__
+        fake_spec = types.SimpleNamespace(parent='django')
+        with mock.patch.object(__main__, '__spec__', fake_spec):
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, '-m', 'django', 'runserver']
+            )
+
+    @mock.patch('sys.argv', ['/path/to/custom_package/__main__.py', 'runserver'])
+    @mock.patch('sys.warnoptions', [])
+    def test_run_as_non_django_module(self):
+        # Mock __main__.__spec__ to simulate `python -m custom_package runserver`
+        import __main__
+        fake_spec = types.SimpleNamespace(parent='custom_package')
+        with mock.patch.object(__main__, '__spec__', fake_spec):
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, '-m', 'custom_package', 'runserver']
+            )
+
+    @mock.patch('sys.argv', ['/path/to/my_app/__main__.py', 'runserver', '--noreload'])
+    @mock.patch('sys.warnoptions', [])
+    def test_run_as_module_with_multiple_arguments(self):
+        # Mock __main__.__spec__ to simulate `python -m my_app runserver --noreload`
+        import __main__
+        fake_spec = types.SimpleNamespace(parent='my_app')
+        with mock.patch.object(__main__, '__spec__', fake_spec):
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, '-m', 'my_app', 'runserver', '--noreload']
+            )
+
+    @mock.patch('sys.argv', [__file__, 'runserver'])
+    @mock.patch('sys.warnoptions', [])
+    def test_run_without_module_spec(self):
+        # Test behavior when __main__.__spec__ is None (script run directly)
+        import __main__
+        with mock.patch.object(__main__, '__spec__', None, create=True):
+            # Should fall back to regular script execution
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, __file__, 'runserver']
+            )
+
+    @mock.patch('sys.argv', [__file__, 'runserver'])
+    @mock.patch('sys.warnoptions', [])
+    def test_run_with_empty_spec_parent(self):
+        # Test behavior when __main__.__spec__.parent is empty string
+        # (Python launched with directory or zipfile)
+        import __main__
+        fake_spec = types.SimpleNamespace(parent='')
+        with mock.patch.object(__main__, '__spec__', fake_spec):
+            # Should fall back to regular script execution
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, __file__, 'runserver']
+            )
 
     @mock.patch('sys.argv', [__file__, 'runserver'])
     @mock.patch('sys.warnoptions', ['error'])
     def test_warnoptions(self):
-        self.assertEqual(
-            autoreload.get_child_arguments(),
-            [sys.executable, '-Werror', __file__, 'runserver']
-        )
+        import __main__
+        with mock.patch.object(__main__, '__spec__', None, create=True):
+            self.assertEqual(
+                autoreload.get_child_arguments(),
+                [sys.executable, '-Werror', __file__, 'runserver']
+            )
 
     @mock.patch('sys.warnoptions', [])
     def test_exe_fallback(self):
+        import __main__
         with tempfile.TemporaryDirectory() as tmpdir:
             exe_path = Path(tmpdir) / 'django-admin.exe'
             exe_path.touch()
             with mock.patch('sys.argv', [str(exe_path.with_suffix('')), 'runserver']):
-                self.assertEqual(
-                    autoreload.get_child_arguments(),
-                    [str(exe_path), 'runserver']
-                )
+                with mock.patch.object(__main__, '__spec__', None, create=True):
+                    self.assertEqual(
+                        autoreload.get_child_arguments(),
+                        [str(exe_path), 'runserver']
+                    )
 
     @mock.patch('sys.warnoptions', [])
     def test_entrypoint_fallback(self):
+        import __main__
         with tempfile.TemporaryDirectory() as tmpdir:
             script_path = Path(tmpdir) / 'django-admin-script.py'
             script_path.touch()
             with mock.patch('sys.argv', [str(script_path.with_name('django-admin')), 'runserver']):
-                self.assertEqual(
-                    autoreload.get_child_arguments(),
-                    [sys.executable, str(script_path), 'runserver']
-                )
+                with mock.patch.object(__main__, '__spec__', None, create=True):
+                    self.assertEqual(
+                        autoreload.get_child_arguments(),
+                        [sys.executable, str(script_path), 'runserver']
+                    )
 
     @mock.patch('sys.argv', ['does-not-exist', 'runserver'])
     @mock.patch('sys.warnoptions', [])
     def test_raises_runtimeerror(self):
+        import __main__
         msg = 'Script does-not-exist does not exist.'
-        with self.assertRaisesMessage(RuntimeError, msg):
-            autoreload.get_child_arguments()
+        with mock.patch.object(__main__, '__spec__', None, create=True):
+            with self.assertRaisesMessage(RuntimeError, msg):
+                autoreload.get_child_arguments()
 
 
 class TestUtilities(SimpleTestCase):
@@ -430,23 +492,27 @@ class RestartWithReloaderTests(SimpleTestCase):
         return mock_call
 
     def test_manage_py(self):
+        import __main__
         with tempfile.TemporaryDirectory() as temp_dir:
             script = Path(temp_dir) / 'manage.py'
             script.touch()
             argv = [str(script), 'runserver']
             mock_call = self.patch_autoreload(argv)
-            autoreload.restart_with_reloader()
-            self.assertEqual(mock_call.call_count, 1)
-            self.assertEqual(
-                mock_call.call_args[0][0],
-                [self.executable, '-Wall'] + argv,
-            )
+            with mock.patch.object(__main__, '__spec__', None, create=True):
+                autoreload.restart_with_reloader()
+                self.assertEqual(mock_call.call_count, 1)
+                self.assertEqual(
+                    mock_call.call_args[0][0],
+                    [self.executable, '-Wall'] + argv,
+                )
 
     def test_python_m_django(self):
         main = '/usr/lib/pythonX.Y/site-packages/django/__main__.py'
         argv = [main, 'runserver']
         mock_call = self.patch_autoreload(argv)
-        with mock.patch('django.__main__.__file__', main):
+        import __main__
+        fake_spec = types.SimpleNamespace(parent='django')
+        with mock.patch.object(__main__, '__spec__', fake_spec):
             autoreload.restart_with_reloader()
             self.assertEqual(mock_call.call_count, 1)
             self.assertEqual(mock_call.call_args[0][0], [self.executable, '-Wall', '-m', 'django'] + argv[1:])
