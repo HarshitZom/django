@@ -226,6 +226,81 @@ class QTests(SimpleTestCase):
                 )
 
 
+class QXorTests(TestCase):
+    """Test XOR with multiple arguments to ensure parity semantics."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.tag1 = Tag.objects.create(name="tag1")
+        cls.tag2 = Tag.objects.create(name="tag2")
+        cls.tag3 = Tag.objects.create(name="tag3")
+
+    def test_xor_three_args_one_match(self):
+        """XOR with 3 args: 1 true -> should return True (odd)."""
+        # Only tag1 matches
+        result = Tag.objects.filter(Q(id=self.tag1.id) ^ Q(id=-1) ^ Q(id=-2))
+        self.assertEqual(result.count(), 1)
+        self.assertEqual(result.first().id, self.tag1.id)
+
+    def test_xor_three_args_two_matches(self):
+        """XOR with 3 args: 2 true -> should return False (even)."""
+        # Two conditions match for tag1, one doesn't
+        result = Tag.objects.filter(
+            Q(id=self.tag1.id) ^ Q(name="tag1") ^ Q(id=-1)
+        )
+        self.assertEqual(result.count(), 0)
+
+    def test_xor_three_args_three_matches(self):
+        """XOR with 3 args: 3 true -> should return True (odd)."""
+        # All three match for the same row
+        result = Tag.objects.filter(
+            Q(id=self.tag1.id) ^ Q(id=self.tag1.id) ^ Q(id=self.tag1.id)
+        )
+        self.assertEqual(result.count(), 1)
+
+    def test_xor_four_args_one_match(self):
+        """XOR with 4 args: 1 true -> should return True (odd)."""
+        result = Tag.objects.filter(
+            Q(id=self.tag1.id) ^ Q(id=-1) ^ Q(id=-2) ^ Q(id=-3)
+        )
+        self.assertEqual(result.count(), 1)
+
+    def test_xor_four_args_two_matches(self):
+        """XOR with 4 args: 2 true -> should return False (even)."""
+        result = Tag.objects.filter(
+            Q(id=self.tag1.id) ^ Q(id=self.tag1.id) ^ Q(id=-1) ^ Q(id=-2)
+        )
+        self.assertEqual(result.count(), 0)
+
+    def test_xor_four_args_three_matches(self):
+        """XOR with 4 args: 3 true -> should return True (odd)."""
+        result = Tag.objects.filter(
+            Q(id=self.tag1.id) ^ Q(id=self.tag1.id) ^ Q(id=self.tag1.id) ^ Q(id=-1)
+        )
+        self.assertEqual(result.count(), 1)
+
+    def test_xor_four_args_four_matches(self):
+        """XOR with 4 args: 4 true -> should return False (even)."""
+        result = Tag.objects.filter(
+            Q(id=self.tag1.id)
+            ^ Q(id=self.tag1.id)
+            ^ Q(id=self.tag1.id)
+            ^ Q(id=self.tag1.id)
+        )
+        self.assertEqual(result.count(), 0)
+
+    def test_xor_five_args_five_matches(self):
+        """XOR with 5 args: 5 true -> should return True (odd)."""
+        result = Tag.objects.filter(
+            Q(id=self.tag1.id)
+            ^ Q(id=self.tag1.id)
+            ^ Q(id=self.tag1.id)
+            ^ Q(id=self.tag1.id)
+            ^ Q(id=self.tag1.id)
+        )
+        self.assertEqual(result.count(), 1)
+
+
 class QCheckTests(TestCase):
     def test_basic(self):
         q = Q(price__gt=20)
