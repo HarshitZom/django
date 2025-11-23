@@ -1298,7 +1298,21 @@ class When(Expression):
         connection.ops.check_expression_support(self)
         template_params = extra_context
         sql_params = []
-        condition_sql, condition_params = compiler.compile(self.condition)
+        try:
+            condition_sql, condition_params = compiler.compile(self.condition)
+        except EmptyResultSet:
+            # If the condition raises EmptyResultSet, this When clause
+            # should be skipped entirely by the containing Case expression.
+            raise
+        # If the condition compiles to an empty string (e.g., ~Q(pk__in=[])),
+        # it means the condition is always true. Replace it with a constant
+        # true expression to avoid generating invalid SQL like "WHEN THEN value".
+        if not condition_sql:
+            if not connection.features.supports_boolean_expr_in_select_clause:
+                condition_sql = "1=1"
+                condition_params = ()
+            else:
+                condition_sql, condition_params = compiler.compile(Value(True))
         template_params["condition"] = condition_sql
         sql_params.extend(condition_params)
         result_sql, result_params = compiler.compile(self.result)

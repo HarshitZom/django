@@ -1637,6 +1637,67 @@ class CaseDocumentationExamples(TestCase):
         self.assertNotEqual(hash(expression_1), hash(expression_4))
         self.assertNotEqual(hash(expression_3), hash(expression_4))
 
+    def test_negated_empty_q_pk_in(self):
+        """
+        Test that Case/When handles ~Q(pk__in=[]) without crashing.
+        ~Q(pk__in=[]) should match all rows, so the When condition should
+        always be True.
+        """
+        # This should not crash and should annotate all rows with True
+        result = list(
+            Client.objects.annotate(
+                _a=Case(
+                    When(~Q(pk__in=[]), then=Value(True)),
+                    default=Value(False),
+                    output_field=BooleanField(),
+                )
+            ).values("pk", "_a")
+        )
+
+        # All rows should have _a=True since ~Q(pk__in=[]) matches everything
+        self.assertEqual(len(result), 3)
+        for row in result:
+            self.assertTrue(row["_a"])
+
+    def test_empty_q_pk_in_with_case(self):
+        """
+        Test that Case/When handles Q(pk__in=[]) correctly.
+        Q(pk__in=[]) should match nothing, so all rows should get the default.
+        """
+        result = list(
+            Client.objects.annotate(
+                _a=Case(
+                    When(Q(pk__in=[]), then=Value(True)),
+                    default=Value(False),
+                    output_field=BooleanField(),
+                )
+            ).values("pk", "_a")
+        )
+
+        # All rows should have _a=False since Q(pk__in=[]) matches nothing
+        self.assertEqual(len(result), 3)
+        for row in result:
+            self.assertFalse(row["_a"])
+
+    def test_negated_empty_q_with_multiple_when(self):
+        """
+        Test Case with multiple When clauses including ~Q(pk__in=[]).
+        """
+        result = list(
+            Client.objects.annotate(
+                discount=Case(
+                    When(account_type=Client.GOLD, then=Value("5%")),
+                    When(~Q(pk__in=[]), then=Value("default")),
+                    default=Value("none"),
+                )
+            ).order_by("pk").values("name", "discount")
+        )
+
+        # GOLD should get "5%", others should get "default"
+        self.assertEqual(result[0]["discount"], "default")  # Jane Doe (REGULAR)
+        self.assertEqual(result[1]["discount"], "5%")  # James Smith (GOLD)
+        self.assertEqual(result[2]["discount"], "default")  # Jack Black (PLATINUM)
+
 
 class CaseWhenTests(SimpleTestCase):
     def test_only_when_arguments(self):
