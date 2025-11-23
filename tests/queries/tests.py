@@ -1502,6 +1502,57 @@ class Queries4Tests(TestCase):
             date_obj,
         )
 
+    def test_order_by_self_referential_fk_id(self):
+        """
+        Ordering by a self-referential foreign key's _id field should not
+        create an extra join and should not use the related model's default
+        ordering. Regression test for issue where order_by('parent_id') on a
+        self-referencing FK would create a LEFT OUTER JOIN and use the
+        related model's Meta.ordering instead of ordering by the _id field.
+        """
+        # Tag has a self-referential FK 'parent' and Meta.ordering = ['name']
+        # The issue was that order_by('tag__parent_id') would incorrectly:
+        # 1. Create an extra LEFT OUTER JOIN to the Tag table (T3)
+        # 2. Order by T3.name DESC (from Meta.ordering) instead of parent_id ASC
+
+        # Create a hierarchy of tags
+        parent_tag = Tag.objects.create(name='zzz_parent')
+        child_tag = Tag.objects.create(name='aaa_child', parent=parent_tag)
+
+        # Create notes with different tags
+        note1 = Note.objects.create(note='note_with_child_tag', misc='test1', tag=child_tag)
+        note2 = Note.objects.create(note='note_with_parent_tag', misc='test2', tag=parent_tag)
+
+        # Test ordering by tag__parent_id (the _id suffix is key)
+        # Filter to only our test notes
+        qs = Note.objects.filter(note__startswith='note_with').order_by('tag__parent_id')
+        sql = str(qs.query)
+
+        # Should NOT have an extra join (like T3 or T2)
+        # Should order by the parent_id column, not by name
+        self.assertNotIn(' T3', sql)
+        self.assertNotIn(' T2', sql)
+        self.assertIn('parent_id', sql.lower())
+
+        # Verify correct ordering: notes with null parent_id first, then by parent_id ASC
+        result_notes = list(qs)
+        # note2's tag (parent_tag) has parent=None
+        # note1's tag (child_tag) has parent=parent_tag
+        self.assertEqual(result_notes, [note2, note1])
+
+        # Test with descending order
+        qs_desc = Note.objects.filter(note__startswith='note_with').order_by('-tag__parent_id')
+        sql_desc = str(qs_desc.query)
+
+        # Should still not have an extra join
+        self.assertNotIn(' T3', sql_desc)
+        self.assertNotIn(' T2', sql_desc)
+        self.assertIn('parent_id', sql_desc.lower())
+
+        # Order should be reversed (non-null values first)
+        result_desc = list(qs_desc)
+        self.assertEqual(result_desc, [note1, note2])
+
     def test_ticket10181(self):
         # Avoid raising an EmptyResultSet if an inner query is probably
         # empty (and hence, not executed).
