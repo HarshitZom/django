@@ -211,6 +211,22 @@ class BulkUpdateTests(TestCase):
         Number.objects.bulk_update(numbers, ['num'])
         self.assertCountEqual(Number.objects.filter(num=1), numbers)
 
+    def test_plain_f_expression(self):
+        """Test that plain F() expressions work with bulk_update()."""
+        notes = [
+            Note.objects.create(note='note-%s' % i, misc='misc-%s' % i)
+            for i in range(10)
+        ]
+        for note in notes:
+            note.misc = F('note')
+        Note.objects.bulk_update(notes, ['misc'])
+        # Verify that misc field now contains the value from note field
+        notes_dict = {note.id: note for note in notes}
+        for note in Note.objects.filter(id__in=notes_dict.keys()):
+            original_note = notes_dict[note.id]
+            # The misc field should now have the value that was in the note field
+            self.assertEqual(note.misc, original_note.note)
+
     def test_booleanfield(self):
         individuals = [Individual.objects.create(alive=False) for _ in range(10)]
         for individual in individuals:
